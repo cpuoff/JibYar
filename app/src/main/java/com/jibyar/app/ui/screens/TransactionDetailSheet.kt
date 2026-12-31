@@ -14,7 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
+import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -74,7 +74,7 @@ fun TransactionDetailSheet(
                 .padding(bottom = 26.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircleIcon(icon = category?.icon ?: "📩", size = 50.dp, iconSize = 22)
+                CircleIcon(icon = category?.icon ?: "envelope_simple", size = 50.dp, iconSize = 22)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -184,9 +184,13 @@ fun TransactionDetailSheet(
     }
 
     if (confirmDelete) {
+        val fromSms = tx.source == "sms"
         ConfirmDialog(
             title = "حذف تراکنش",
-            text = "این تراکنش برای همیشه حذف می‌شود. مطمئنی؟",
+            text = if (fromSms)
+                "این تراکنش پیامکی به بخش «حذف‌شده» منتقل می‌شود و از جمع‌ها و نمودارها کنار می‌رود. هر وقت بخواهی می‌توانی از «پیامک‌های شناسایی‌شده ← حذف‌شده» بازگردانی‌اش کنی."
+            else
+                "این تراکنش برای همیشه حذف می‌شود. مطمئنی؟",
             confirmText = "حذف",
             confirmColor = JibColors.Expense,
             onConfirm = {

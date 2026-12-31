@@ -12,14 +12,23 @@ import kotlinx.coroutines.flow.Flow
 interface JibYarDao {
 
     // ---------- تراکنش‌ها ----------
+    /** فقط تراکنش‌های فعال (حذف‌نشده) — برای خانه، گزارش، نمودار، بودجه و هر محاسبه‌ی عادی. */
+    @Query("SELECT * FROM transactions WHERE deletedAt IS NULL ORDER BY dateJalali DESC, createdAt DESC")
+    fun observeActiveTransactions(): Flow<List<TransactionEntity>>
+
+    /** همه‌ی تراکنش‌ها از جمله حذف‌شده‌ها — فقط برای صفحه‌ی «پیامک‌های شناسایی‌شده» و پشتیبان. */
     @Query("SELECT * FROM transactions ORDER BY dateJalali DESC, createdAt DESC")
-    fun observeTransactions(): Flow<List<TransactionEntity>>
+    fun observeAllTransactions(): Flow<List<TransactionEntity>>
 
     @Query("SELECT * FROM transactions ORDER BY dateJalali DESC, createdAt DESC")
     suspend fun getAllTransactionsOnce(): List<TransactionEntity>
 
+    /** بررسی تکراری بودن پیامک: عمداً تراکنش‌های حذف‌شده هم دیده می‌شوند تا اسکن دوباره آن‌ها را زنده نکند. */
     @Query("SELECT * FROM transactions WHERE smsHash = :hash LIMIT 1")
     suspend fun findBySmsHash(hash: String): TransactionEntity?
+
+    @Query("UPDATE transactions SET deletedAt = :deletedAt WHERE id = :id")
+    suspend fun setTransactionDeletedAt(id: Long, deletedAt: Long?)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(tx: TransactionEntity): Long

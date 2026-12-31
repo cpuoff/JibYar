@@ -27,7 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,9 +57,12 @@ import com.jibyar.app.ui.components.CategoryManagerSheet
 import com.jibyar.app.ui.components.EmptyText
 import com.jibyar.app.ui.components.HeroCard
 import com.jibyar.app.ui.components.JibCard
+import com.jibyar.app.ui.components.JibFonts
 import com.jibyar.app.ui.components.JibHeader
 import com.jibyar.app.ui.components.SectionTitle
 import com.jibyar.app.ui.components.TransactionRow
+import com.jibyar.app.ui.components.jibStyledText
+import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
 
 @Composable
@@ -180,7 +183,16 @@ fun HomeScreen(
                     onClick = { onGoSmsAll() }
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("📩", fontSize = 24.sp)
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.10f))
+                                .border(1.dp, JibColors.HeroBorder, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PhosphorIcon(icon = "envelope_simple", size = 22.dp, tint = Color(0xFFF5DCE4))
+                        }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -231,7 +243,7 @@ fun HomeScreen(
                             .clickable { showAddCategory = true },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("+", color = JibColors.TextPrimary, fontSize = 20.sp)
+                        PhosphorIcon(icon = "plus", size = 18.dp, tint = JibColors.TextPrimary)
                     }
                 }
             }
@@ -341,11 +353,17 @@ private fun AutoSizeNumber(
             if (!constraints.hasBoundedWidth) {
                 maxFontSize
             } else {
+                val styled = jibStyledText(text)
                 var size = maxFontSize
                 while (size > minFontSize) {
                     val measured = measurer.measure(
-                        text = text,
-                        style = TextStyle(fontWeight = fontWeight, fontSize = size.sp),
+                        text = styled,
+                        style = TextStyle(
+                            fontWeight = fontWeight,
+                            fontSize = size.sp,
+                            fontFamily = JibFonts.Default,
+                            fontFeatureSettings = "tnum"
+                        ),
                         maxLines = 1,
                         softWrap = false,
                         density = density

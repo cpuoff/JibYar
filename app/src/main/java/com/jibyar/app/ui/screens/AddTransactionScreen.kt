@@ -21,7 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +31,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,15 +46,17 @@ import com.jibyar.app.data.TransactionEntity
 import com.jibyar.app.data.TxType
 import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.CategoryCircle
+import com.jibyar.app.ui.components.CategoryIconGrid
 import com.jibyar.app.ui.components.CategoryManagerSheet
-import com.jibyar.app.ui.components.EmojiGrid
 import com.jibyar.app.ui.components.JalaliDateRow
 import com.jibyar.app.ui.components.JibHeader
 import com.jibyar.app.ui.components.JibTextField
 import com.jibyar.app.ui.components.PillButton
 import com.jibyar.app.ui.components.SectionTitle
 import com.jibyar.app.ui.components.SegmentedTypePicker
+import com.jibyar.app.ui.components.tintForIcon
 import com.jibyar.app.ui.components.typeLabel
+import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
 
 @Composable
@@ -76,7 +80,7 @@ fun AddTransactionScreen(
     var date by remember { mutableStateOf(JalaliDate.today()) }
     var categoryId by remember { mutableStateOf<Long?>(null) }
     var newCatName by remember { mutableStateOf("") }
-    var newCatIcon by remember { mutableStateOf("✨") }
+    var newCatIcon by remember { mutableStateOf("sparkle") }
     var showEmoji by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -122,7 +126,8 @@ fun AddTransactionScreen(
             smsHash = original?.smsHash,
             rawSms = original?.rawSms,
             blockName = original?.blockName,
-            balanceAfter = original?.balanceAfter
+            balanceAfter = original?.balanceAfter,
+            deletedAt = original?.deletedAt
         )
         vm.saveTransaction(tx) {
             if (alsoShortcut) {
@@ -189,7 +194,7 @@ fun AddTransactionScreen(
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("⚡", fontSize = 13.sp)
+                        PhosphorIcon(icon = "lightning", size = 14.dp, tint = JibColors.Warning)
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = shortcut.note.ifBlank { Persian.moneyT(shortcut.amount) },
@@ -308,7 +313,11 @@ fun AddTransactionScreen(
                     .clickable { showEmoji = !showEmoji },
                 contentAlignment = Alignment.Center
             ) {
-                Text(newCatIcon, fontSize = 22.sp)
+                PhosphorIcon(
+                    icon = newCatIcon,
+                    size = 24.dp,
+                    tint = lerp(tintForIcon(newCatIcon), Color.White, 0.22f)
+                )
             }
             PillButton(
                 text = "افزودن",
@@ -331,7 +340,7 @@ fun AddTransactionScreen(
 
         if (showEmoji) {
             Spacer(Modifier.height(8.dp))
-            EmojiGrid(selected = newCatIcon, onSelect = {
+            CategoryIconGrid(selected = newCatIcon, onSelect = {
                 newCatIcon = it
                 showEmoji = false
             })

@@ -12,14 +12,14 @@ object Seed {
         if (dao.countCategories() > 0) return
 
         val defaults = listOf(
-            "شارژ" to "📱",
-            "اینترنت" to "🌐",
-            "کافه" to "☕",
-            "خوراک" to "🍽️",
-            "رفت‌وآمد" to "🚕",
-            "خرید" to "🛍️",
-            "قبض" to "🧾",
-            "سایر" to "✨"
+            "شارژ" to "device_mobile",
+            "اینترنت" to "wifi_high",
+            "کافه" to "coffee",
+            "خوراک" to "fork_knife",
+            "رفت‌وآمد" to "taxi",
+            "خرید" to "shopping_bag",
+            "قبض" to "receipt",
+            "سایر" to "sparkle"
         )
         dao.insertCategories(
             defaults.mapIndexed { index, (name, icon) ->

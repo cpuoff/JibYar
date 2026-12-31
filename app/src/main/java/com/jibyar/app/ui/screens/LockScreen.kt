@@ -13,12 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
+import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +45,7 @@ import com.jibyar.app.ui.components.JibHeader
 import com.jibyar.app.ui.components.JibTextField
 import com.jibyar.app.ui.components.PillButton
 import com.jibyar.app.ui.components.PocketBadge
+import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
 
 @Composable
@@ -70,12 +72,20 @@ fun LockScreen(onBack: () -> Unit) {
 
         JibCard(modifier = Modifier.fillMaxWidth()) {
             Column {
-                Text(
-                    text = if (enabled) "🔒 قفل 4 رقمی فعال است" else "🔓 قفل غیرفعال است",
-                    color = JibColors.TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PhosphorIcon(
+                        icon = if (enabled) "lock" else "lock_open",
+                        size = 18.dp,
+                        tint = if (enabled) JibColors.Income else JibColors.TextSecondary
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (enabled) "قفل 4 رقمی فعال است" else "قفل غیرفعال است",
+                        color = JibColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "با فعال‌کردن قفل، هر بار که برنامه را باز کنی باید رمز 4 رقمی را وارد کنی. " +

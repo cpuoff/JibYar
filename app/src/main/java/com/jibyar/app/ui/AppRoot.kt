@@ -23,7 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -288,7 +288,10 @@ fun AppRoot(
                 },
                 onSetCategory = { categoryId -> vm.categorizeTransaction(detailTx, categoryId) },
                 onDelete = {
-                    vm.deleteTransaction(detailTx)
+                    // تراکنش‌های پیامکی نرم حذف می‌شوند تا از «حذف‌شده» قابل بازگردانی باشند؛
+                    // تراکنش‌های دستی مثل قبل برای همیشه حذف می‌شوند.
+                    if (detailTx.source == "sms") vm.softDeleteTransaction(detailTx)
+                    else vm.deleteTransaction(detailTx)
                     detailTxId = -1L
                 }
             )

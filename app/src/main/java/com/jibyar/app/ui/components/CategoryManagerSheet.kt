@@ -20,7 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
+import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -40,13 +41,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jibyar.app.data.CategoryEntity
 import com.jibyar.app.ui.MainViewModel
+import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
 
 /**
  * پنجره‌ی جمع‌وجور «مدیریت دسته‌ها»:
  * - مرتب‌سازی با دکمه‌های «بالا» / «پایین» (ذخیره‌ی فوری sortOrder در Room)
  * - حذف هر دسته با تأیید (تراکنش‌های آن بدون دسته می‌شوند)
- * - افزودن سریع دسته‌ی جدید با انتخاب ایموجی
+ * - افزودن سریع دسته‌ی جدید با انتخاب آیکون Phosphor Duotone
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,7 +60,7 @@ fun CategoryManagerSheet(
     val categories by vm.categories.collectAsStateWithLifecycle()
     var deleteTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var newName by remember { mutableStateOf("") }
-    var newIcon by remember { mutableStateOf("✨") }
+    var newIcon by remember { mutableStateOf("sparkle") }
     var showEmoji by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
@@ -151,7 +153,11 @@ fun CategoryManagerSheet(
                         .clickable { showEmoji = !showEmoji },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(newIcon, fontSize = 22.sp)
+                    PhosphorIcon(
+                        icon = newIcon,
+                        size = 24.dp,
+                        tint = lerp(tintForIcon(newIcon), Color.White, 0.22f)
+                    )
                 }
                 PillButton(
                     text = "افزودن",
@@ -170,7 +176,7 @@ fun CategoryManagerSheet(
             }
             if (showEmoji) {
                 Spacer(Modifier.height(8.dp))
-                EmojiGrid(selected = newIcon, onSelect = {
+                CategoryIconGrid(selected = newIcon, onSelect = {
                     newIcon = it
                     showEmoji = false
                 })
@@ -236,7 +242,7 @@ private fun CategoryManageRow(
                 .semantics { contentDescription = "حذف دسته‌ی ${category.name}" }
                 .padding(horizontal = 7.dp, vertical = 6.dp)
         ) {
-            Text("🗑", fontSize = 12.sp, color = JibColors.Expense)
+            PhosphorIcon(icon = "trash", size = 14.dp, tint = JibColors.Expense)
         }
     }
 }

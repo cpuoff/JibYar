@@ -6,6 +6,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import com.jibyar.app.ui.components.JibFonts
 
 /** پالت رنگی JibYar — تیره‌ی ذغالی + شرابی/تمشکی با سطوح و خطوط ظریف‌تر */
 object JibColors {
@@ -62,7 +63,8 @@ private val JibColorScheme = darkColorScheme(
 )
 
 /** همه‌ی اعداد با ارقام هم‌عرض (tabular numerals) تا در جدول‌ها و نمودارها دقیقاً زیر هم بنشینند */
-private fun TextStyle.tnum(): TextStyle = copy(fontFeatureSettings = "tnum")
+private fun TextStyle.tnum(): TextStyle =
+    copy(fontFeatureSettings = "tnum", fontFamily = JibFonts.Default)
 
 private val JibTypography: Typography = Typography().let { t ->
     Typography(

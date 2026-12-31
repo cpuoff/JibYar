@@ -35,8 +35,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val db = AppDatabase.getInstance(application)
     private val dao = db.dao()
 
+    /** تراکنش‌های فعال (حذف‌نشده)؛ مبنای خانه، گزارش، نمودار، بودجه و جمع‌ها. */
     val transactions: StateFlow<List<TransactionEntity>> =
-        dao.observeTransactions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        dao.observeActiveTransactions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** همه‌ی تراکنش‌ها (شامل حذف‌شده‌های نرم)؛ فقط صفحه‌ی «پیامک‌های شناسایی‌شده» از آن استفاده می‌کند. */
+    val allTransactions: StateFlow<List<TransactionEntity>> =
+        dao.observeAllTransactions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val categories: StateFlow<List<CategoryEntity>> =
         dao.observeCategories().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -78,6 +83,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { dao.deleteTransaction(tx) }
     }
 
+    /** حذف نرم: تراکنش به بخش «حذف‌شده» می‌رود و می‌تواند بازگردانی شود. */
+    fun softDeleteTransaction(tx: TransactionEntity, at: Long = System.currentTimeMillis()) {
+        viewModelScope.launch { dao.setTransactionDeletedAt(tx.id, at) }
+    }
+
+    /** بازگردانی تراکنش حذف‌شده (deletedAt = null). */
+    fun restoreTransaction(tx: TransactionEntity) {
+        viewModelScope.launch { dao.setTransactionDeletedAt(tx.id, null) }
+    }
+
     fun categorizeTransaction(tx: TransactionEntity, categoryId: Long) {
         viewModelScope.launch {
             dao.updateTransaction(tx.copy(categoryId = categoryId, needsCategorization = false))
@@ -92,7 +107,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val nextOrder = (dao.getAllCategoriesOnce().maxOfOrNull { it.sortOrder } ?: -1) + 1
             val id = dao.insertCategory(
-                CategoryEntity(name = clean, icon = icon.ifBlank { "✨" }, sortOrder = nextOrder)
+                CategoryEntity(name = clean, icon = icon.ifBlank { "sparkle" }, sortOrder = nextOrder)
             )
             withContext(Dispatchers.Main) { onDone(id) }
         }

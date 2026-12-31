@@ -25,10 +25,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +49,7 @@ import com.jibyar.app.core.SmsTxFilter
 import com.jibyar.app.data.CategoryEntity
 import com.jibyar.app.data.TransactionEntity
 import com.jibyar.app.data.TxType
+import com.jibyar.app.data.isDeleted
 import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.BadgeChip
 import com.jibyar.app.ui.components.CircleIcon
@@ -56,15 +57,18 @@ import com.jibyar.app.ui.components.ConfirmDialog
 import com.jibyar.app.ui.components.EmptyText
 import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibHeader
+import com.jibyar.app.ui.components.JibText as Text
 import com.jibyar.app.ui.components.PillButton
+import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
+import kotlinx.coroutines.delay
 
 /**
- * صفحه‌ی «پیامک‌های شناسایی‌شده»:
- * همه‌ی تراکنش‌هایی که از پیامک بانکی ساخته شده‌اند (دسته‌بندی‌شده و نشده)
- * از جدیدترین به قدیمی‌ترین بر اساس زمان واقعی پیامک.
- * هر ردیف: نام بلوک، مبلغ، نوع (برداشت/واریز)، مانده (اگر باشد)، تاریخ و ساعت شمسی،
- * برچسب دسته یا «بدون دسته»، پیش‌نمایش متن پیامک (قابل گسترش)، دکمه‌ی «دسته‌بندی» و «حذف» با تأیید.
+ * صفحه‌ی «پیامک‌های شناسایی‌شده» (نسخه‌ی 1.3.0):
+ * - فیلترها: همه / دسته‌بندی‌نشده / دسته‌بندی‌شده / حذف‌شده / برداشت / واریز
+ * - حذف نرم: دکمه‌ی «حذف» تراکنش را به بخش «حذف‌شده» می‌برد (با تأیید و نوار بازگردانی سریع)
+ * - در بخش «حذف‌شده»: «بازگردانی» (deletedAt = null) و «حذف دائمی» (با تأیید)
+ * - در «دسته‌بندی‌شده» هم دکمه‌ی «تغییر دسته» کار می‌کند
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -72,7 +76,9 @@ fun SmsTransactionsScreen(
     vm: MainViewModel,
     onBack: () -> Unit
 ) {
-    val transactions by vm.transactions.collectAsStateWithLifecycle()
+    // برای دیدار تراکنش‌های حذف‌شده از جریان کامل استفاده می‌کنیم؛ همه‌ی فیلترها و شمارش‌ها
+    // خودشان حذف‌شده‌ها را طبق قاعده‌ی SmsRecognizedFilter کنار می‌گذارند یا نشان می‌دهند.
+    val allTransactions by vm.allTransactions.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
 
@@ -81,11 +87,29 @@ fun SmsTransactionsScreen(
     var expandedId by remember { mutableStateOf<Long?>(null) }
     var pickerTxId by remember { mutableStateOf<Long?>(null) }
     var deleteTxId by remember { mutableStateOf<Long?>(null) }
+    var permanentDeleteTxId by remember { mutableStateOf<Long?>(null) }
+    var undoTx by remember { mutableStateOf<TransactionEntity?>(null) }
 
-    val allSms = remember(transactions) { SmsRecognizedFilter.apply(transactions, SmsTxFilter.ALL, null) }
-    val blockNames = remember(transactions) { SmsRecognizedFilter.blockNames(transactions) }
-    val shown = remember(transactions, filter, selectedBlock) {
-        SmsRecognizedFilter.apply(transactions, filter, selectedBlock)
+    val activeSms = remember(allTransactions) { SmsRecognizedFilter.apply(allTransactions, SmsTxFilter.ALL) }
+    val totalCount = remember(allTransactions) { SmsRecognizedFilter.totalCount(allTransactions) }
+    val blockSource = remember(allTransactions, filter) {
+        if (filter == SmsTxFilter.DELETED) {
+            SmsRecognizedFilter.apply(allTransactions, SmsTxFilter.DELETED)
+        } else {
+            activeSms
+        }
+    }
+    val blockNames = remember(blockSource) { SmsRecognizedFilter.blockNames(blockSource) }
+    val shown = remember(allTransactions, filter, selectedBlock) {
+        SmsRecognizedFilter.apply(allTransactions, filter, selectedBlock)
+    }
+
+    // نوار «بازگردانی سریع» بعد از چند ثانیه خودش بسته می‌شود
+    LaunchedEffect(undoTx?.id, undoSequenceKey(undoTx)) {
+        if (undoTx != null) {
+            delay(7000)
+            undoTx = null
+        }
     }
 
     LazyColumn(
@@ -106,7 +130,7 @@ fun SmsTransactionsScreen(
                 )
                 Spacer(Modifier.height(10.dp))
 
-                // ---------- فیلتر نوع تراکنش ----------
+                // ---------- فیلترها ----------
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -116,7 +140,10 @@ fun SmsTransactionsScreen(
                         FilterPill(
                             text = option.label,
                             selected = filter == option,
-                            onClick = { filter = option }
+                            onClick = {
+                                filter = option
+                                expandedId = null
+                            }
                         )
                     }
                 }
@@ -146,18 +173,61 @@ fun SmsTransactionsScreen(
 
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "${shown.size} از ${allSms.size} تراکنش پیامکی",
+                    text = "${shown.size} از $totalCount تراکنش پیامکی",
                     color = JibColors.TextSecondary,
                     fontSize = 11.sp
                 )
             }
         }
 
+        // ---------- نوار بازگردانی سریع بعد از حذف نرم ----------
+        val undo = undoTx
+        if (undo != null) {
+            item(key = "undo-${undo.id}") {
+                JibCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = JibColors.Hero,
+                    borderColor = JibColors.HeroBorder,
+                    contentPadding = 10.dp
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PhosphorIcon(icon = "trash", size = 18.dp, tint = JibColors.Warning)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "تراکنش ${Persian.moneyT(undo.amount)} به «حذف‌شده» منتقل شد.",
+                            color = JibColors.TextPrimary,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "بازگردانی",
+                            color = JibColors.Income,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    vm.restoreTransaction(undo)
+                                    undoTx = null
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         if (shown.isEmpty()) {
             item(key = "empty") {
                 EmptyText(
-                    if (allSms.isEmpty()) "هنوز هیچ پیامک بانکی شناسایی‌شده‌ای ثبت نشده است. در «بلوک‌های پیامک» یک بلوک بساز یا اسکن کن."
-                    else "با این فیلتر تراکنشی پیدا نشد."
+                    when {
+                        totalCount == 0 ->
+                            "هنوز هیچ پیامک بانکی شناسایی‌شده‌ای ثبت نشده است. در «بلوک‌های پیامک» یک بلوک بساز یا اسکن کن."
+                        filter == SmsTxFilter.DELETED ->
+                            "هیچ تراکنش حذف‌شده‌ای وجود ندارد. هر تراکنشی که حذف کنی، اینجا نگه داشته می‌شود تا در صورت نیاز بازگردانی شود."
+                        else -> "با این فیلتر تراکنشی پیدا نشد."
+                    }
                 )
             }
         } else {
@@ -168,7 +238,12 @@ fun SmsTransactionsScreen(
                     expanded = expandedId == tx.id,
                     onToggleExpand = { expandedId = if (expandedId == tx.id) null else tx.id },
                     onCategorize = { pickerTxId = tx.id },
-                    onDelete = { deleteTxId = tx.id }
+                    onSoftDelete = { deleteTxId = tx.id },
+                    onRestore = {
+                        vm.restoreTransaction(tx)
+                        if (undoTx?.id == tx.id) undoTx = null
+                    },
+                    onPermanentDelete = { permanentDeleteTxId = tx.id }
                 )
             }
         }
@@ -177,7 +252,7 @@ fun SmsTransactionsScreen(
     }
 
     // ---------- انتخاب دسته ----------
-    val pickerTx = transactions.firstOrNull { it.id == pickerTxId }
+    val pickerTx = allTransactions.firstOrNull { it.id == pickerTxId }
     if (pickerTx != null) {
         CategoryPickerSheet(
             tx = pickerTx,
@@ -190,8 +265,8 @@ fun SmsTransactionsScreen(
         )
     }
 
-    // ---------- تأیید حذف ----------
-    val deleteTx = transactions.firstOrNull { it.id == deleteTxId }
+    // ---------- تأیید حذف نرم ----------
+    val deleteTx = allTransactions.firstOrNull { it.id == deleteTxId }
     if (deleteTx != null) {
         ConfirmDialog(
             title = "حذف تراکنش پیامکی",
@@ -200,18 +275,45 @@ fun SmsTransactionsScreen(
                 append(if (deleteTx.type == TxType.INCOME) "واریز " else "برداشت ")
                 append(Persian.moneyT(deleteTx.amount))
                 deleteTx.blockName?.takeIf { it.isNotBlank() }?.let { append(" از «$it»") }
-                append(" برای همیشه حذف می‌شود. مطمئنی؟")
+                append(" به بخش «حذف‌شده» منتقل می‌شود و از جمع‌ها، نمودارها و مانده‌ها کنار می‌رود. هر وقت بخواهی می‌توانی بازگردانی‌اش کنی.")
             },
             confirmText = "حذف",
             confirmColor = JibColors.Expense,
             onConfirm = {
-                vm.deleteTransaction(deleteTx)
+                vm.softDeleteTransaction(deleteTx)
+                undoTx = deleteTx
                 deleteTxId = null
             },
             onDismiss = { deleteTxId = null }
         )
     }
+
+    // ---------- تأیید حذف دائمی ----------
+    val permanentTx = allTransactions.firstOrNull { it.id == permanentDeleteTxId }
+    if (permanentTx != null) {
+        ConfirmDialog(
+            title = "حذف دائمی تراکنش",
+            text = buildString {
+                append("تراکنش ")
+                append(if (permanentTx.type == TxType.INCOME) "واریز " else "برداشت ")
+                append(Persian.moneyT(permanentTx.amount))
+                permanentTx.blockName?.takeIf { it.isNotBlank() }?.let { append(" از «$it»") }
+                append(" برای همیشه حذف می‌شود و دیگر قابل بازگردانی نیست. مطمئنی؟")
+            },
+            confirmText = "حذف دائمی",
+            confirmColor = JibColors.Expense,
+            onConfirm = {
+                vm.deleteTransaction(permanentTx)
+                if (undoTx?.id == permanentTx.id) undoTx = null
+                permanentDeleteTxId = null
+            },
+            onDismiss = { permanentDeleteTxId = null }
+        )
+    }
 }
+
+/** کلید کمکی برای ری‌ست تایمر نوار بازگردانی وقتی همان تراکنش دوباره حذف شود */
+private fun undoSequenceKey(tx: TransactionEntity?): Long = tx?.deletedAt ?: 0L
 
 @Composable
 private fun FilterPill(
@@ -248,8 +350,11 @@ private fun SmsTxCard(
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onCategorize: () -> Unit,
-    onDelete: () -> Unit
+    onSoftDelete: () -> Unit,
+    onRestore: () -> Unit,
+    onPermanentDelete: () -> Unit
 ) {
+    val deleted = tx.isDeleted
     val isIncome = tx.type == TxType.INCOME
     val typeText = if (isIncome) "واریز" else "برداشت"
     val typeColor = if (isIncome) JibColors.Income else JibColors.Expense
@@ -259,21 +364,29 @@ private fun SmsTxCard(
 
     JibCard(
         modifier = Modifier.fillMaxWidth(),
-        borderColor = if (tx.needsCategorization || tx.categoryId == null) JibColors.Accent.copy(alpha = 0.5f) else JibColors.Hairline
+        borderColor = when {
+            deleted -> JibColors.Warning.copy(alpha = 0.35f)
+            tx.needsCategorization || tx.categoryId == null -> JibColors.Accent.copy(alpha = 0.5f)
+            else -> JibColors.Hairline
+        }
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircleIcon(
-                    icon = category?.icon ?: "📩",
+                    icon = category?.icon ?: "envelope_simple",
                     size = 44.dp,
                     iconSize = 20,
-                    ringColor = if (category == null) JibColors.AccentSoft else JibColors.Ring
+                    ringColor = when {
+                        deleted -> JibColors.Warning.copy(alpha = 0.5f)
+                        category == null -> JibColors.AccentSoft
+                        else -> JibColors.Ring
+                    }
                 )
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = tx.blockName?.takeIf { it.isNotBlank() } ?: "پیامک بانکی",
-                        color = JibColors.TextPrimary,
+                        color = if (deleted) JibColors.TextSecondary else JibColors.TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -292,7 +405,7 @@ private fun SmsTxCard(
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = "$sign ${Persian.money(tx.amount)}",
-                        color = typeColor,
+                        color = if (deleted) typeColor.copy(alpha = 0.7f) else typeColor,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -309,12 +422,19 @@ private fun SmsTxCard(
             ) {
                 BadgeChip(text = typeText, color = typeColor)
                 if (category != null) {
-                    BadgeChip(text = "${category.icon} ${category.name}", color = JibColors.AccentSoft)
+                    BadgeChip(text = category.name, color = JibColors.AccentSoft, icon = category.icon)
                 } else {
                     BadgeChip(text = "بدون دسته", color = JibColors.Warning)
                 }
                 if (tx.balanceAfter != null) {
                     BadgeChip(text = "مانده: ${Persian.moneyT(tx.balanceAfter)}", color = JibColors.TextSecondary)
+                }
+                if (deleted) {
+                    val deletedOn = tx.deletedAt?.let { JalaliDate.fromMillis(it)?.formatDayMonth() }
+                    BadgeChip(
+                        text = if (deletedOn != null) "حذف‌شده در $deletedOn" else "حذف‌شده",
+                        color = JibColors.Warning
+                    )
                 }
             }
 
@@ -354,29 +474,58 @@ private fun SmsTxCard(
 
             Spacer(Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PillButton(
-                    text = if (category == null) "دسته‌بندی" else "تغییر دسته",
-                    onClick = onCategorize,
-                    modifier = Modifier.weight(1.6f),
-                    height = 40.dp,
-                    fontSize = 12
-                )
-                PillButton(
-                    text = "حذف",
-                    onClick = onDelete,
-                    modifier = Modifier.weight(0.8f),
-                    background = JibColors.SurfaceHi,
-                    contentColor = JibColors.Expense,
-                    borderColor = JibColors.Expense.copy(alpha = 0.4f),
-                    height = 40.dp,
-                    fontSize = 12,
-                    bold = false
-                )
+            if (deleted) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PillButton(
+                        text = "بازگردانی",
+                        onClick = onRestore,
+                        modifier = Modifier.weight(1.3f),
+                        background = JibColors.Income,
+                        contentColor = Color(0xFF12251B),
+                        height = 40.dp,
+                        fontSize = 12
+                    )
+                    PillButton(
+                        text = "حذف دائمی",
+                        onClick = onPermanentDelete,
+                        modifier = Modifier.weight(1f),
+                        background = JibColors.SurfaceHi,
+                        contentColor = JibColors.Expense,
+                        borderColor = JibColors.Expense.copy(alpha = 0.4f),
+                        height = 40.dp,
+                        fontSize = 12,
+                        bold = false
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PillButton(
+                        text = if (category == null) "دسته‌بندی" else "تغییر دسته",
+                        onClick = onCategorize,
+                        modifier = Modifier.weight(1.6f),
+                        height = 40.dp,
+                        fontSize = 12
+                    )
+                    PillButton(
+                        text = "حذف",
+                        onClick = onSoftDelete,
+                        modifier = Modifier.weight(0.8f),
+                        background = JibColors.SurfaceHi,
+                        contentColor = JibColors.Expense,
+                        borderColor = JibColors.Expense.copy(alpha = 0.4f),
+                        height = 40.dp,
+                        fontSize = 12,
+                        bold = false
+                    )
+                }
             }
         }
     }
@@ -457,7 +606,7 @@ private fun CategoryPickerSheet(
                                 modifier = Modifier.weight(1f)
                             )
                             if (selected) {
-                                Text("✓", color = JibColors.Income, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                PhosphorIcon(icon = "check", size = 18.dp, tint = JibColors.Income)
                             }
                         }
                     }

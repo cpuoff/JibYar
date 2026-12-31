@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -198,7 +198,7 @@ fun ReportsScreen(
                     val fraction = if (monthExpense > 0) total.toFloat() / monthExpense.toFloat() else 0f
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircleIcon(
-                            icon = category?.icon ?: "❔",
+                            icon = category?.icon ?: "question",
                             size = 38.dp,
                             iconSize = 17
                         )

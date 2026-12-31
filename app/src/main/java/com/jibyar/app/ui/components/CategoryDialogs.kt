@@ -10,13 +10,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,20 +29,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jibyar.app.ui.icons.PhosphorIcon
+import com.jibyar.app.ui.icons.PhosphorIcons
 import com.jibyar.app.ui.theme.JibColors
 
-/** دیالوگ ساخت دسته‌ی جدید همراه با انتخاب ایموجی */
+/** دیالوگ ساخت دسته‌ی جدید همراه با انتخاب آیکون Phosphor Duotone */
 @Composable
 fun AddCategoryDialog(
     onDismiss: () -> Unit,
     onAdd: (name: String, icon: String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
-    var icon by remember { mutableStateOf("✨") }
-    var choosingEmoji by remember { mutableStateOf(false) }
+    var icon by remember { mutableStateOf("sparkle") }
+    var choosingIcon by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -60,15 +66,19 @@ fun AddCategoryDialog(
                             .clip(RoundedCornerShape(14.dp))
                             .background(JibColors.Surface)
                             .border(1.dp, JibColors.Ring, RoundedCornerShape(14.dp))
-                            .clickable { choosingEmoji = !choosingEmoji },
+                            .clickable { choosingIcon = !choosingIcon },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(icon, fontSize = 22.sp)
+                        PhosphorIcon(
+                            icon = icon,
+                            size = 24.dp,
+                            tint = lerp(tintForIcon(icon), Color.White, 0.22f)
+                        )
                     }
                 }
-                if (choosingEmoji) {
+                if (choosingIcon) {
                     Spacer(Modifier.height(10.dp))
-                    EmojiGrid(selected = icon, onSelect = { icon = it; choosingEmoji = false })
+                    CategoryIconGrid(selected = icon, onSelect = { icon = it; choosingIcon = false })
                 }
             }
         },
@@ -87,29 +97,45 @@ fun AddCategoryDialog(
     )
 }
 
-/** شبکه‌ی انتخاب ایموجی (۵ ستون) */
+/** شبکه‌ی انتخاب آیکون Phosphor Duotone (۵ ستون، ۴۰ آیکون دسته‌بندی، قابل اسکرول) */
 @Composable
-fun EmojiGrid(
+fun CategoryIconGrid(
     selected: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        CATEGORY_EMOJIS.chunked(5).forEach { rowItems ->
+    val selectedKey = PhosphorIcons.keyOf(selected)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(max = 280.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        CATEGORY_ICON_KEYS.chunked(5).forEach { rowItems ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                rowItems.forEach { emoji ->
-                    val active = emoji == selected
+                rowItems.forEach { key ->
+                    val active = key == selectedKey
+                    val tint = tintForIcon(key)
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .height(42.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (active) JibColors.Accent else JibColors.Surface)
-                            .border(1.dp, if (active) JibColors.AccentSoft else JibColors.Ring, RoundedCornerShape(12.dp))
-                            .clickable { onSelect(emoji) },
+                            .border(
+                                1.dp,
+                                if (active) JibColors.AccentSoft else JibColors.Ring,
+                                RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onSelect(key) },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(emoji, fontSize = 20.sp)
+                        PhosphorIcon(
+                            icon = key,
+                            size = 22.dp,
+                            tint = if (active) Color.White else lerp(tint, Color.White, 0.22f)
+                        )
                     }
                 }
                 repeat(5 - rowItems.size) {

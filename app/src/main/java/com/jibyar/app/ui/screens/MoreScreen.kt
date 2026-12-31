@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,14 +26,14 @@ import com.jibyar.app.ui.theme.JibColors
 private data class MoreItem(val title: String, val icon: String, val route: String)
 
 private val moreItems = listOf(
-    MoreItem("بلوک‌های پیامک", "✉️", "sms_blocks"),
-    MoreItem("سررسیدها", "📅", "installments"),
-    MoreItem("بودجه", "🎯", "budget"),
-    MoreItem("دنگ و قرض", "🤝", "debts"),
-    MoreItem("نمودارها و آمار", "📊", "charts"),
-    MoreItem("پشتیبان", "💾", "backup"),
-    MoreItem("قفل", "🔒", "lock"),
-    MoreItem("راهنما", "❓", "guide")
+    MoreItem("بلوک‌های پیامک", "envelope", "sms_blocks"),
+    MoreItem("سررسیدها", "calendar", "installments"),
+    MoreItem("بودجه", "target", "budget"),
+    MoreItem("دنگ و قرض", "handshake", "debts"),
+    MoreItem("نمودارها و آمار", "chart_bar", "charts"),
+    MoreItem("پشتیبان", "floppy_disk", "backup"),
+    MoreItem("قفل", "lock", "lock"),
+    MoreItem("راهنما", "question", "guide")
 )
 
 @Composable

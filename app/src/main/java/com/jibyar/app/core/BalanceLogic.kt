@@ -3,6 +3,7 @@ package com.jibyar.app.core
 import com.jibyar.app.data.SmsBlockEntity
 import com.jibyar.app.data.TransactionEntity
 import com.jibyar.app.data.TxType
+import com.jibyar.app.data.isDeleted
 
 /**
  * وضعیت مانده‌ی یک بلوک بانکی.
@@ -41,7 +42,9 @@ object BalanceLogic {
         if (blockName.isBlank()) return null
         return transactions.asSequence()
             .filter {
-                it.source == SOURCE_SMS &&
+                // تراکنش‌های نرم-حذف‌شده در محاسبه‌ی مانده هیچ نقشی ندارند
+                !it.isDeleted &&
+                    it.source == SOURCE_SMS &&
                     it.blockName == blockName &&
                     it.balanceAfter != null
             }
@@ -78,6 +81,8 @@ object BalanceLogic {
 enum class SmsTxFilter(val label: String) {
     ALL("همه"),
     UNCATEGORIZED("دسته‌بندی‌نشده"),
+    CATEGORIZED("دسته‌بندی‌شده"),
+    DELETED("حذف‌شده"),
     WITHDRAWAL("برداشت"),
     DEPOSIT("واریز")
 }
@@ -85,8 +90,11 @@ enum class SmsTxFilter(val label: String) {
 object SmsRecognizedFilter {
 
     /**
-     * فهرست همه‌ی تراکنش‌هایی که از پیامک ساخته شده‌اند (دسته‌بندی‌شده و نشده)،
-     * مرتب‌شده از جدیدترین به قدیمی‌ترین بر اساس زمان واقعی پیامک (createdAt).
+     * فهرست تراکنش‌های ساخته‌شده از پیامک، مرتب‌شده از جدیدترین به قدیمی‌ترین بر اساس زمان واقعی پیامک.
+     *
+     * قاعده‌ی حذف نرم:
+     * - همه‌ی فیلترهای عادی تراکنش‌های حذف‌شده (`deletedAt != null`) را نشان نمی‌دهند.
+     * - فقط فیلتر [SmsTxFilter.DELETED] همان‌ها را برمی‌گرداند تا کاربر بتواند بازگردانی کند.
      */
     fun apply(
         transactions: List<TransactionEntity>,
@@ -98,17 +106,27 @@ object SmsRecognizedFilter {
             .filter { blockName == null || it.blockName == blockName }
             .filter { tx ->
                 when (filter) {
-                    SmsTxFilter.ALL -> true
-                    SmsTxFilter.UNCATEGORIZED -> tx.needsCategorization || tx.categoryId == null
-                    SmsTxFilter.WITHDRAWAL -> tx.type == TxType.EXPENSE
-                    SmsTxFilter.DEPOSIT -> tx.type == TxType.INCOME
+                    SmsTxFilter.DELETED -> tx.isDeleted
+                    SmsTxFilter.ALL -> !tx.isDeleted
+                    SmsTxFilter.UNCATEGORIZED -> !tx.isDeleted && tx.categoryId == null
+                    SmsTxFilter.CATEGORIZED -> !tx.isDeleted && tx.categoryId != null
+                    SmsTxFilter.WITHDRAWAL -> !tx.isDeleted && tx.type == TxType.EXPENSE
+                    SmsTxFilter.DEPOSIT -> !tx.isDeleted && tx.type == TxType.INCOME
                 }
             }
             .sortedByDescending { it.createdAt }
             .toList()
     }
 
-    /** نام بلوک‌هایی که دست‌کم یک پیامک شناسایی‌شده دارند (به‌ترتیب الفبا). */
+    /** تعداد کل پیامک‌های شناسایی‌شده (هم حذف‌نشده و هم حذف‌شده) برای شمارنده‌ی صفحه. */
+    fun totalCount(transactions: List<TransactionEntity>): Int =
+        transactions.count { it.source == BalanceLogic.SOURCE_SMS }
+
+    /** تعداد تراکنش‌های پیامکی فعال که هنوز دسته‌بندی نشده‌اند (برای بنر خانه). */
+    fun pendingCategorizationCount(transactions: List<TransactionEntity>): Int =
+        transactions.count { it.source == BalanceLogic.SOURCE_SMS && !it.isDeleted && it.needsCategorization }
+
+    /** نام بلوک‌هایی که در فهرست داده‌شده پیامک شناسایی‌شده دارند (به‌ترتیب الفبا). */
     fun blockNames(transactions: List<TransactionEntity>): List<String> =
         transactions.asSequence()
             .filter { it.source == BalanceLogic.SOURCE_SMS }

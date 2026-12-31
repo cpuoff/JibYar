@@ -29,14 +29,20 @@ data class TransactionEntity(
     val smsHash: String? = null,
     val rawSms: String? = null,
     val blockName: String? = null,
-    val balanceAfter: Long? = null
+    val balanceAfter: Long? = null,
+    // حذف نرم (نسخه‌ی 1.3.0): اگر مقدار داشته باشد یعنی کاربر تراکنش را «حذف» کرده و
+    // در بخش «حذف‌شده» قابل بازگردانی است. در همه‌ی جمع‌ها/گزارش‌ها/نمودارها کنار گذاشته می‌شود.
+    val deletedAt: Long? = null
 )
+
+/** آیا این تراکنش نرم-حذف شده است؟ */
+val TransactionEntity.isDeleted: Boolean get() = deletedAt != null
 
 @Entity(tableName = "categories")
 data class CategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val name: String = "",
-    val icon: String = "✨",
+    val icon: String = "sparkle",
     val sortOrder: Int = 0
 )
 

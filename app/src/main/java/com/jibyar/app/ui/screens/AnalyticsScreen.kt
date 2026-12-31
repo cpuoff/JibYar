@@ -22,7 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,6 +63,7 @@ import com.jibyar.app.ui.components.JibHeader
 import com.jibyar.app.ui.components.PillButton
 import com.jibyar.app.ui.components.SegmentedTabs
 import com.jibyar.app.ui.components.SectionTitle
+import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -235,7 +236,7 @@ private fun MonthlyAnalytics(
             .map { (catId, list) ->
                 val cat = catMap[catId]
                 val amount = list.sumOf { it.amount }
-                Triple(cat?.name ?: "بدون دسته", cat?.icon ?: "📩", amount) to (amount.toFloat() / total)
+                Triple(cat?.name ?: "بدون دسته", cat?.icon ?: "envelope_simple", amount) to (amount.toFloat() / total)
             }
             .sortedByDescending { it.first.third }
             .mapIndexed { index, (info, fraction) ->
@@ -424,7 +425,7 @@ private fun YearlyAnalytics(
             .map { (catId, list) ->
                 val cat = catMap[catId]
                 val amount = list.sumOf { it.amount }
-                Triple(cat?.name ?: "بدون دسته", cat?.icon ?: "📩", amount) to (amount.toFloat() / total)
+                Triple(cat?.name ?: "بدون دسته", cat?.icon ?: "envelope_simple", amount) to (amount.toFloat() / total)
             }
             .sortedByDescending { it.first.third }
             .mapIndexed { index, (info, fraction) ->
@@ -966,9 +967,11 @@ private fun CategoryDonutChart(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.size(9.dp).clip(CircleShape).background(slice.color))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(5.dp))
+                    PhosphorIcon(icon = slice.icon, size = 14.dp, tint = slice.color)
+                    Spacer(Modifier.width(3.dp))
                     Text(
-                        text = "${slice.icon} ${slice.label}",
+                        text = slice.label,
                         color = JibColors.TextPrimary,
                         fontSize = 11.sp,
                         maxLines = 1,

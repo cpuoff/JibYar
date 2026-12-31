@@ -30,7 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
+import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,10 +43,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -58,15 +60,18 @@ import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
 import com.jibyar.app.data.CategoryEntity
 import com.jibyar.app.data.TxType
+import com.jibyar.app.ui.icons.PhosphorIcon
+import com.jibyar.app.ui.icons.PhosphorIcons
 import com.jibyar.app.ui.theme.JibColors
 import kotlin.math.abs
 
 private val CardShape = RoundedCornerShape(20.dp)
 
-/** رنگ شاخص برای هر ایموجی/دسته (برای نشان‌های رنگی و نمودارها) */
+/** رنگ شاخص برای هر آیکون/دسته (برای نشان‌های رنگی و نمودارها) */
 fun tintForIcon(icon: String, salt: Long = 0L): Color {
     val palette = JibColors.ChartPalette
-    val hash = icon.hashCode() * 31 + salt.toInt()
+    val key = PhosphorIcons.keyOf(icon)
+    val hash = key.hashCode() * 31 + salt.toInt()
     return palette[abs(hash) % palette.size]
 }
 
@@ -85,7 +90,8 @@ fun JibTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     textStyle: TextStyle = TextStyle(color = JibColors.TextPrimary, fontSize = 15.sp),
     trailing: (@Composable () -> Unit)? = null,
-    isError: Boolean = false
+    isError: Boolean = false,
+    visualTransformation: VisualTransformation = JibFontVisualTransformation
 ) {
     OutlinedTextField(
         value = value,
@@ -97,7 +103,8 @@ fun JibTextField(
         minLines = minLines,
         maxLines = maxLines,
         keyboardOptions = keyboardOptions,
-        textStyle = textStyle.copy(fontFeatureSettings = "tnum"),
+        textStyle = textStyle.copy(fontFeatureSettings = "tnum", fontFamily = JibFonts.Default),
+        visualTransformation = visualTransformation,
         shape = RoundedCornerShape(16.dp),
         isError = isError,
         trailingIcon = trailing,
@@ -234,7 +241,8 @@ fun BadgeChip(
     text: String,
     color: Color = JibColors.AccentSoft,
     background: Color = color.copy(alpha = 0.14f),
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icon: String? = null
 ) {
     Box(
         modifier = modifier
@@ -243,7 +251,13 @@ fun BadgeChip(
             .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(50))
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
-        Text(text, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                PhosphorIcon(icon = icon, size = 12.dp, tint = color)
+                Spacer(Modifier.width(3.dp))
+            }
+            Text(text, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
     }
 }
 
@@ -313,15 +327,18 @@ fun PocketBadge(size: Dp = 44.dp) {
 
 @Composable
 fun BackPill(onBack: () -> Unit) {
-    Box(
+    Row(
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
             .background(JibColors.Surface)
             .border(1.dp, JibColors.Hairline, RoundedCornerShape(14.dp))
             .clickable(onClick = onBack)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("برگشت ←", color = JibColors.TextPrimary, fontSize = 13.sp)
+        PhosphorIcon(icon = "arrow_right", size = 14.dp, tint = JibColors.TextPrimary)
+        Spacer(Modifier.width(4.dp))
+        Text("برگشت", color = JibColors.TextPrimary, fontSize = 13.sp)
     }
 }
 
@@ -404,7 +421,8 @@ fun CircleIcon(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        Text(icon, fontSize = iconSize.sp)
+        val iconTint = if (selected) Color.White else lerp(tint, Color.White, 0.22f)
+        PhosphorIcon(icon = icon, size = iconSize.dp, tint = iconTint)
     }
 }
 
@@ -538,7 +556,7 @@ private fun DateDropBox(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(text, color = JibColors.TextPrimary, fontSize = 15.sp, maxLines = 1)
-            Text("⌄", color = JibColors.TextSecondary, fontSize = 13.sp)
+            PhosphorIcon(icon = "caret_down", size = 16.dp, tint = JibColors.TextSecondary)
         }
         DropdownMenu(
             expanded = expanded,
@@ -589,7 +607,7 @@ fun JibDropDown(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(text, color = JibColors.TextPrimary, fontSize = 14.sp, maxLines = 1)
-            Text("⌄", color = JibColors.TextSecondary, fontSize = 13.sp)
+            PhosphorIcon(icon = "caret_down", size = 16.dp, tint = JibColors.TextSecondary)
         }
         DropdownMenu(
             expanded = expanded,
@@ -681,7 +699,7 @@ fun TransactionRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         CircleIcon(
-            icon = category?.icon ?: "📩",
+            icon = category?.icon ?: "envelope_simple",
             size = 44.dp,
             iconSize = 20,
             ringColor = if (tx.needsCategorization) JibColors.AccentSoft else JibColors.Ring
@@ -778,8 +796,5 @@ fun NavBarSpacer() {
     Spacer(Modifier.navigationBarsPadding())
 }
 
-// Emoji picker list used in category dialog
-val CATEGORY_EMOJIS = listOf(
-    "✨", "🍽️", "☕", "🛒", "🚕", "📱", "🌐", "🧾", "💊", "🎁",
-    "🏠", "📚", "👕", "🎮", "💡", "✈️", "🐾", "💼", "❤️", "🎬"
-)
+// لیست آیکون‌های دسته‌بندی حالا از PhosphorIcons.categoryKeys می‌آید
+val CATEGORY_ICON_KEYS: List<String> = PhosphorIcons.categoryKeys
