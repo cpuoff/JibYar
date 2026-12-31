@@ -1,0 +1,738 @@
+package com.jibyar.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jibyar.app.core.Persian
+import com.jibyar.app.data.SmsBlockEntity
+import com.jibyar.app.sms.CurrencyUnit
+import com.jibyar.app.sms.SmsInboxReader
+import com.jibyar.app.sms.SmsParser
+import com.jibyar.app.sms.SmsRegexGenerator
+import com.jibyar.app.sms.SmsToken
+import com.jibyar.app.sms.TokenRole
+import com.jibyar.app.ui.MainViewModel
+import com.jibyar.app.ui.components.ConfirmDialog
+import com.jibyar.app.ui.components.JibCard
+import com.jibyar.app.ui.components.JibHeader
+import com.jibyar.app.ui.components.JibTextField
+import com.jibyar.app.ui.components.PillButton
+import com.jibyar.app.ui.components.SectionTitle
+import com.jibyar.app.ui.theme.JibColors
+
+/** وضعیت ویرایش نمونه + الگو برای هر جهت (واریز / برداشت) */
+private class PatternState {
+    var sample by mutableStateOf("")
+    var regex by mutableStateOf("")
+    var tokens by mutableStateOf<List<SmsToken>>(emptyList())
+    var manualRegex by mutableStateOf(false)
+
+    fun updateSample(newSample: String) {
+        sample = newSample
+        val tokenized = SmsRegexGenerator.tokenize(newSample)
+        tokens = SmsRegexGenerator.guessRoles(newSample, tokenized)
+        manualRegex = false
+        regex = SmsRegexGenerator.generateRegex(newSample, tokens)
+    }
+
+    fun setRole(index: Int, role: TokenRole) {
+        tokens = tokens.mapIndexed { i, token -> if (i == index) token.copy(role = role) else token }
+        if (!manualRegex) regex = SmsRegexGenerator.generateRegex(sample, tokens)
+    }
+
+    fun regenerate() {
+        manualRegex = false
+        regex = SmsRegexGenerator.generateRegex(sample, tokens)
+    }
+
+    fun updateRegex(newRegex: String) {
+        regex = newRegex
+        manualRegex = true
+    }
+
+    fun load(sampleText: String, regexText: String) {
+        sample = sampleText
+        regex = regexText
+        val tokenized = SmsRegexGenerator.tokenize(sampleText)
+        tokens = if (tokenized.isEmpty()) emptyList() else SmsRegexGenerator.guessRoles(sampleText, tokenized)
+        manualRegex = regexText.isNotBlank()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SmsBlockEditorScreen(
+    vm: MainViewModel,
+    blockId: Long,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val blocks by vm.blocks.collectAsStateWithLifecycle()
+    val existing = remember(blockId, blocks) { blocks.firstOrNull { it.id == blockId } }
+
+    var loadedKey by remember { mutableStateOf(Long.MIN_VALUE) }
+    var name by remember { mutableStateOf("") }
+    var enabled by remember { mutableStateOf(true) }
+    var autoAsk by remember { mutableStateOf(true) }
+    var unit by remember { mutableStateOf(CurrencyUnit.RIAL.name) }
+    var senders by remember { mutableStateOf<List<String>>(emptyList()) }
+    var senderInput by remember { mutableStateOf("") }
+    var createdAt by remember { mutableStateOf(System.currentTimeMillis()) }
+
+    val depositState = remember { PatternState() }
+    val withdrawalState = remember { PatternState() }
+
+    var activeTab by remember { mutableStateOf(0) }
+    var testText by remember { mutableStateOf("") }
+    var showSenderPicker by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(blockId, existing) {
+        if (blockId > 0L && existing != null && loadedKey != blockId) {
+            loadedKey = blockId
+            name = existing.name
+            enabled = existing.enabled
+            autoAsk = existing.autoAskCategory
+            unit = existing.unit
+            senders = existing.senders
+            createdAt = existing.createdAt
+            depositState.load(existing.depositSample, existing.depositRegex)
+            withdrawalState.load(existing.withdrawalSample, existing.withdrawalRegex)
+        } else if (blockId <= 0L && loadedKey != 0L) {
+            loadedKey = 0L
+        }
+    }
+
+    val state = if (activeTab == 0) depositState else withdrawalState
+
+    fun addSender(raw: String) {
+        val clean = raw.trim()
+        if (clean.isEmpty()) return
+        if (senders.none { it == clean }) senders = senders + clean
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .imePadding()
+            .padding(horizontal = 16.dp)
+    ) {
+        JibHeader(
+            title = if (blockId > 0L) "ویرایش بلوک" else "بلوک جدید",
+            showBack = true,
+            onBack = onBack
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        // ---------- نام بلوک ----------
+        JibTextField(
+            value = name,
+            onValueChange = { name = it },
+            placeholder = "نام بلوک، مثلاً بانک ملت",
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        JibCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("بلوک فعال باشد", color = JibColors.TextPrimary, fontSize = 13.sp)
+                        Text("پیامک‌های شماره‌های این بلوک خودکار ثبت می‌شوند", color = JibColors.TextSecondary, fontSize = 10.sp)
+                    }
+                    Switch(
+                        checked = enabled,
+                        onCheckedChange = { enabled = it },
+                        colors = jibSwitchColors()
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("اعلان برای انتخاب دسته", color = JibColors.TextPrimary, fontSize = 13.sp)
+                        Text("بعد از ثبت خودکار، با اعلان یادآوری می‌شود دسته را انتخاب کنی", color = JibColors.TextSecondary, fontSize = 10.sp)
+                    }
+                    Switch(
+                        checked = autoAsk,
+                        onCheckedChange = { autoAsk = it },
+                        colors = jibSwitchColors()
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // ---------- واحد پول ----------
+        SectionTitle("واحد پول پیامک")
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(JibColors.Surface)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            CurrencyUnit.entries.forEach { option ->
+                val active = unit == option.name
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (active) JibColors.Accent else Color.Transparent)
+                        .clickable { unit = option.name },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = option.label,
+                        color = if (active) Color.White else JibColors.TextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (unit == CurrencyUnit.RIAL.name) "مبالغ ریالی خودکار بر ۱۰ تقسیم می‌شوند تا تومان شوند."
+            else "مبالغ همان‌طور که هستند تومان ثبت می‌شوند.",
+            color = JibColors.TextSecondary,
+            fontSize = 11.sp
+        )
+
+        Spacer(Modifier.height(16.dp))
+
+        // ---------- شماره‌ی فرستنده‌ها ----------
+        SectionTitle("شماره‌ی فرستنده‌ها")
+        Spacer(Modifier.height(8.dp))
+        if (senders.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                senders.forEach { sender ->
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(JibColors.SurfaceHi)
+                            .border(1.dp, JibColors.Ring, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(Persian.toFa(sender), color = JibColors.TextPrimary, fontSize = 13.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "×",
+                            color = JibColors.TextSecondary,
+                            fontSize = 15.sp,
+                            modifier = Modifier.clickable { senders = senders - sender }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            JibTextField(
+                value = senderInput,
+                onValueChange = { senderInput = it },
+                placeholder = "شماره فرستنده، مثلاً 99999",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f)
+            )
+            PillButton(
+                text = "افزودن",
+                onClick = {
+                    addSender(senderInput)
+                    senderInput = ""
+                },
+                background = JibColors.SurfaceHi,
+                contentColor = JibColors.TextPrimary,
+                borderColor = JibColors.Ring,
+                height = 52.dp,
+                fontSize = 13,
+                modifier = Modifier.width(78.dp)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        PillButton(
+            text = "انتخاب از پیامک‌های گوشی",
+            onClick = { showSenderPicker = true },
+            modifier = Modifier.fillMaxWidth(),
+            background = JibColors.SurfaceHi,
+            contentColor = JibColors.TextPrimary,
+            borderColor = JibColors.Ring,
+            height = 44.dp,
+            fontSize = 13,
+            bold = false
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        // ---------- نمونه واریز / برداشت ----------
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(JibColors.Surface)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf("نمونه واریز", "نمونه برداشت").forEachIndexed { index, label ->
+                val active = activeTab == index
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (active) JibColors.Accent else Color.Transparent)
+                        .clickable { activeTab = index },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) Color.White else JibColors.TextSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        JibTextField(
+            value = state.sample,
+            onValueChange = { state.updateSample(it) },
+            placeholder = "متن نمونه‌ی پیامک را اینجا بچسبان…",
+            singleLine = false,
+            minLines = 3,
+            maxLines = 6,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        if (state.tokens.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "روی هر عدد بزن تا نقشش را عوض کنی • ${SmsRegexGenerator.summary(state.tokens)}",
+                color = JibColors.TextSecondary,
+                fontSize = 11.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                state.tokens.forEachIndexed { index, token ->
+                    TokenChip(token = token, onRoleSelected = { role -> state.setRole(index, role) })
+                }
+            }
+            if (state.tokens.none { it.role == TokenRole.AMOUNT }) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "برای اینکه تراکنش ثبت شود، یک عدد را «مبلغ» کن.",
+                    color = JibColors.Saving,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Text("الگوی خودکار (قابل ویرایش)", color = JibColors.TextSecondary, fontSize = 11.sp)
+        Spacer(Modifier.height(4.dp))
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            JibTextField(
+                value = state.regex,
+                onValueChange = { state.updateRegex(it) },
+                placeholder = "regex",
+                singleLine = false,
+                minLines = 2,
+                maxLines = 4,
+                textStyle = TextStyle(
+                    color = JibColors.TextSecondary,
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (state.regex.isNotBlank() && !SmsParser.isRegexValid(state.regex)) {
+            Spacer(Modifier.height(4.dp))
+            Text("الگوی regex معتبر نیست.", color = JibColors.Expense, fontSize = 11.sp)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(onClick = { state.regenerate() }) {
+                Text("بازتولید الگو از روی نمونه", color = JibColors.AccentSoft, fontSize = 12.sp)
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // ---------- جعبه‌ی آزمایش ----------
+        SectionTitle("آزمایش زنده")
+        Spacer(Modifier.height(8.dp))
+        JibTextField(
+            value = testText,
+            onValueChange = { testText = it },
+            placeholder = "یک پیامک واقعی را اینجا بچسبان تا نتیجه را ببینی",
+            singleLine = false,
+            minLines = 2,
+            maxLines = 4,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+
+        val parsed = remember(testText, state.regex) {
+            if (testText.isBlank()) null else SmsParser.parse(testText, state.regex)
+        }
+        val regexValid = remember(state.regex) { state.regex.isBlank() || SmsParser.isRegexValid(state.regex) }
+
+        if (!regexValid) {
+            Text("الگوی regex معتبر نیست.", color = JibColors.Expense, fontSize = 12.sp)
+        } else if (testText.isBlank()) {
+            Text("نتیجه‌ی آزمایش اینجا نشان داده می‌شود.", color = JibColors.TextSecondary, fontSize = 12.sp)
+        } else if (parsed == null) {
+            Text("الگو با این پیامک تطبیق نداشت.", color = JibColors.Expense, fontSize = 12.sp)
+        } else {
+            val unitValue = CurrencyUnit.fromName(unit)
+            val toman = SmsParser.toToman(parsed.amountRaw, unitValue)
+            JibCard(modifier = Modifier.fillMaxWidth(), borderColor = JibColors.Income) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("✓ تطبیق داشت", color = JibColors.Income, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    ResultLine("مبلغ", "${Persian.moneyT(toman)}  (خام: ${Persian.toFa(parsed.amountRaw)})")
+                    parsed.balanceRaw?.let {
+                        ResultLine("مانده حساب", Persian.moneyT(SmsParser.toToman(it, unitValue)))
+                    }
+                    parsed.dateRaw?.let {
+                        ResultLine("تاریخ", SmsParser.parseDate(it)?.formatLong() ?: Persian.toFa(it))
+                    }
+                    parsed.timeRaw?.let {
+                        ResultLine("ساعت", Persian.toFa(it))
+                    }
+                    if (toman <= 0L) {
+                        Text(
+                            "مبلغ صفر شد — نقش عددها را بررسی کن.",
+                            color = JibColors.Saving,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        if (message != null) {
+            Text(message ?: "", color = JibColors.Expense, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+        }
+
+        PillButton(
+            text = if (blockId > 0L) "ذخیره‌ی تغییرات" else "ذخیره‌ی بلوک",
+            onClick = {
+                if (saving) return@PillButton
+                when {
+                    name.isBlank() -> message = "نام بلوک را وارد کن."
+                    senders.isEmpty() -> message = "حداقل یک شماره‌ی فرستنده اضافه کن."
+                    depositState.sample.isBlank() && withdrawalState.sample.isBlank() ->
+                        message = "یک نمونه پیامک واریز یا برداشت بچسبان."
+                    else -> {
+                        message = null
+                        saving = true
+                        if (depositState.regex.isBlank() && depositState.sample.isNotBlank()) depositState.regenerate()
+                        if (withdrawalState.regex.isBlank() && withdrawalState.sample.isNotBlank()) withdrawalState.regenerate()
+                        val entity = SmsBlockEntity(
+                            id = if (blockId > 0L) blockId else 0L,
+                            name = name.trim(),
+                            enabled = enabled,
+                            senders = senders,
+                            unit = unit,
+                            autoAskCategory = autoAsk,
+                            depositSample = depositState.sample,
+                            depositRegex = depositState.regex,
+                            withdrawalSample = withdrawalState.sample,
+                            withdrawalRegex = withdrawalState.regex,
+                            createdAt = createdAt
+                        )
+                        vm.saveBlock(entity) {
+                            saving = false
+                            onBack()
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            height = 52.dp,
+            fontSize = 15
+        )
+
+        if (blockId > 0L && existing != null) {
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                TextButton(onClick = { showDeleteConfirm = true }) {
+                    Text("حذف این بلوک", color = JibColors.TextSecondary, fontSize = 12.sp)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(28.dp))
+    }
+
+    // ---------- انتخاب فرستنده از پیامک‌ها ----------
+    if (showSenderPicker) {
+        val inboxSenders = remember { SmsInboxReader.uniqueSenders(context) }
+        Dialog(onDismissRequest = { showSenderPicker = false }) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = JibColors.SurfaceHi,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "فرستنده‌های پیامک‌های اخیر",
+                        color = JibColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "روی شماره بزن تا به بلوک اضافه یا حذف شود.",
+                        color = JibColors.TextSecondary,
+                        fontSize = 11.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    if (inboxSenders.isEmpty()) {
+                        Text(
+                            "پیامکی پیدا نشد یا اجازه‌ی خواندن پیامک داده نشده است.",
+                            color = JibColors.Saving,
+                            fontSize = 12.sp
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 380.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            inboxSenders.forEach { info ->
+                                val selected = senders.any { it == info.address }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) JibColors.Hero else JibColors.Surface)
+                                        .border(
+                                            1.dp,
+                                            if (selected) JibColors.HeroBorder else JibColors.Ring,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable {
+                                            if (selected) senders = senders - info.address else addSender(info.address)
+                                        }
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            Persian.toFa(info.address),
+                                            color = JibColors.TextPrimary,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            info.lastBody.replace("\n", " ").take(60),
+                                            color = JibColors.TextSecondary,
+                                            fontSize = 10.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        if (selected) "✓" else "+",
+                                        color = if (selected) JibColors.Income else JibColors.AccentSoft,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    PillButton(
+                        text = "بستن",
+                        onClick = { showSenderPicker = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        background = JibColors.Surface,
+                        contentColor = JibColors.TextPrimary,
+                        borderColor = JibColors.Ring,
+                        height = 44.dp,
+                        fontSize = 13,
+                        bold = false
+                    )
+                }
+            }
+        }
+    }
+
+    if (showDeleteConfirm && existing != null) {
+        ConfirmDialog(
+            title = "حذف بلوک",
+            text = "بلوک «${existing.name}» حذف شود؟ تراکنش‌های قبلی باقی می‌مانند.",
+            confirmText = "حذف",
+            confirmColor = JibColors.Expense,
+            onConfirm = {
+                showDeleteConfirm = false
+                vm.deleteBlock(existing)
+                onBack()
+            },
+            onDismiss = { showDeleteConfirm = false }
+        )
+    }
+}
+
+@Composable
+private fun jibSwitchColors() = SwitchDefaults.colors(
+    checkedThumbColor = Color.White,
+    checkedTrackColor = JibColors.Accent,
+    uncheckedThumbColor = JibColors.TextSecondary,
+    uncheckedTrackColor = JibColors.SurfaceHi,
+    uncheckedBorderColor = JibColors.Ring
+)
+
+@Composable
+private fun TokenChip(token: SmsToken, onRoleSelected: (TokenRole) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val accent = when (token.role) {
+        TokenRole.AMOUNT -> JibColors.Income
+        TokenRole.BALANCE -> JibColors.Saving
+        TokenRole.DATE -> JibColors.AccentSoft
+        TokenRole.TIME -> JibColors.AccentSoft
+        TokenRole.IGNORE -> JibColors.Ring
+    }
+    val background = when (token.role) {
+        TokenRole.AMOUNT -> JibColors.Income.copy(alpha = 0.20f)
+        TokenRole.BALANCE -> JibColors.Saving.copy(alpha = 0.20f)
+        TokenRole.DATE -> JibColors.Accent.copy(alpha = 0.35f)
+        TokenRole.TIME -> JibColors.Accent.copy(alpha = 0.20f)
+        TokenRole.IGNORE -> JibColors.SurfaceHi
+    }
+    Box {
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(background)
+                .border(1.dp, accent, RoundedCornerShape(12.dp))
+                .clickable { expanded = true }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = Persian.toFa(token.text),
+                color = if (token.role == TokenRole.IGNORE) JibColors.TextSecondary else JibColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = token.role.label,
+                color = if (token.role == TokenRole.IGNORE) JibColors.TextSecondary else accent,
+                fontSize = 10.sp
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = JibColors.SurfaceHi
+        ) {
+            TokenRole.entries.forEach { role ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = role.label,
+                            color = if (role == token.role) JibColors.AccentSoft else JibColors.TextPrimary,
+                            fontWeight = if (role == token.role) FontWeight.Bold else FontWeight.Normal
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onRoleSelected(role)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResultLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = JibColors.TextSecondary, fontSize = 12.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            value,
+            color = JibColors.TextPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}

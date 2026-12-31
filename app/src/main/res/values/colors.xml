@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="jib_background">#1A161C</color>
+    <color name="jib_surface">#272229</color>
+    <color name="jib_surface_hi">#302A33</color>
+    <color name="jib_hero">#4E1E2C</color>
+    <color name="jib_hero_border">#6A2C3E</color>
+    <color name="jib_accent">#9E445A</color>
+    <color name="jib_ring">#5E3440</color>
+    <color name="jib_text_primary">#F4EEF0</color>
+    <color name="jib_text_secondary">#A99EA3</color>
+    <color name="ic_launcher_background">#4E1E2C</color>
+</resources>
