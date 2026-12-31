@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jibyar.app.core.BalanceLogic
 import com.jibyar.app.core.JalaliCalendar
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
@@ -70,20 +71,23 @@ fun HomeScreen(
     onOpenTx: (TransactionEntity) -> Unit,
     onGoAdd: (categoryId: Long?) -> Unit,
     onGoBudget: () -> Unit,
-    onGoSmsBlocks: () -> Unit
+    onGoSmsBlocks: () -> Unit,
+    onGoSmsAll: () -> Unit = onGoSmsBlocks
 ) {
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
+    val blocks by vm.blocks.collectAsStateWithLifecycle()
 
     val today = remember { JalaliDate.today() }
     val ym = today.monthKey()
     val monthTx = transactions.filter { it.dateJalali.startsWith(ym) }
     val income = monthTx.filter { it.type == TxType.INCOME }.sumOf { it.amount }
     val expense = monthTx.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
-    val saving = monthTx.filter { it.type == TxType.SAVING }.sumOf { it.amount }
-    val balance = income - expense - saving
+    val balance = income - expense
     val pending = transactions.filter { it.needsCategorization }
+    val totalAccountBalance = remember(blocks, transactions) { BalanceLogic.totalBalance(blocks, transactions) }
+    val manualCount = remember(blocks) { BalanceLogic.manualBalanceCount(blocks) }
     val budget = budgets.firstOrNull { it.yearMonth == ym && it.categoryId == 0L }?.amount ?: 0L
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
 
@@ -132,7 +136,6 @@ fun HomeScreen(
                 ) {
                     MiniStat("درآمد", income, JibColors.Income, Modifier.weight(1f))
                     MiniStat("هزینه", expense, JibColors.Expense, Modifier.weight(1f))
-                    MiniStat("پس‌انداز", saving, JibColors.Saving, Modifier.weight(1f))
                 }
             }
         }
@@ -197,7 +200,7 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                     color = JibColors.Hero,
                     borderColor = JibColors.HeroBorder,
-                    onClick = { onOpenTx(pending.first()) }
+                    onClick = { onGoSmsAll() }
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("📩", fontSize = 24.sp)
@@ -211,13 +214,49 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "برای دسته‌بندی ضربه بزن",
+                                text = "برای دیدن همه‌ی پیامک‌های شناسایی‌شده ضربه بزن",
                                 color = JibColors.TextPrimary.copy(alpha = 0.7f),
                                 fontSize = 11.sp
                             )
                         }
                         Text("‹", color = JibColors.TextPrimary, fontSize = 22.sp)
                     }
+                }
+            }
+        }
+
+        // ---------- جمع مانده‌ی حساب‌ها (دستی یا از پیامک) ----------
+        if (totalAccountBalance != null) {
+            Spacer(Modifier.height(12.dp))
+            JibCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onGoSmsBlocks() }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("🏦", fontSize = 22.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "جمع مانده‌ی حساب‌ها",
+                            color = JibColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = if (manualCount > 0) "$manualCount بلوک با مانده‌ی دستی • تنظیم در بلوک‌های پیامک"
+                            else "از آخرین پیامک هر بلوک • تنظیم در بلوک‌های پیامک",
+                            color = JibColors.TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = Persian.moneyT(totalAccountBalance),
+                        color = JibColors.TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

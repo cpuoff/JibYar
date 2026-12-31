@@ -62,6 +62,17 @@ object Persian {
         return cleaned.toLongOrNull()
     }
 
+    /** ساعت محلی به شکل "14:30" با ارقام انگلیسی */
+    fun timeOfDay(millis: Long): String {
+        val cal = java.util.Calendar.getInstance()
+        cal.timeInMillis = millis
+        val h = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val m = cal.get(java.util.Calendar.MINUTE)
+        val hh = if (h < 10) "0$h" else "$h"
+        val mm = if (m < 10) "0$m" else "$m"
+        return "$hh:$mm"
+    }
+
     /** ارقام را با جداکننده‌ی هزارگان برمی‌گرداند. */
     fun formatGroupedFa(value: Long): String = group(value)
 

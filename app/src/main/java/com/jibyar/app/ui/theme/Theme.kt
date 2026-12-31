@@ -24,7 +24,7 @@ object JibColors {
     val TextSecondary = Color(0xFFA99EA3)
     val Income = Color(0xFF6DC296)
     val Expense = Color(0xFFE07A8E)
-    val Saving = Color(0xFFD9B26F)
+    val Warning = Color(0xFFD9B26F)
     val Divider = Color(0xFF3D3140)
 
     /** پالت رنگی نمودارها (دسته‌ها / دونات) */
@@ -47,7 +47,7 @@ private val JibColorScheme = darkColorScheme(
     onPrimary = Color.White,
     primaryContainer = JibColors.Hero,
     onPrimaryContainer = JibColors.TextPrimary,
-    secondary = JibColors.Saving,
+    secondary = JibColors.Warning,
     onSecondary = Color(0xFF2A1F0D),
     tertiary = JibColors.Income,
     background = JibColors.Background,

@@ -136,7 +136,7 @@ fun InstallmentsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Column {
                     Text(paying.title, color = JibColors.TextPrimary, fontSize = 14.sp)
                     Spacer(Modifier.height(4.dp))
-                    Text(Persian.moneyT(paying.amount), color = JibColors.Saving, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(Persian.moneyT(paying.amount), color = JibColors.Warning, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
@@ -224,7 +224,7 @@ private fun InstallmentCard(
                 Spacer(Modifier.padding(horizontal = 4.dp))
                 Text(
                     text = Persian.moneyT(installment.amount),
-                    color = JibColors.Saving,
+                    color = JibColors.Warning,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -236,7 +236,7 @@ private fun InstallmentCard(
                 finished -> "تسویه شد ✓" to JibColors.Income
                 daysLeft == null -> "تاریخ نامعتبر" to JibColors.Expense
                 daysLeft < 0 -> "${Persian.toFa((-daysLeft).toString())} روز عقب‌افتاده" to JibColors.Expense
-                daysLeft == 0 -> "امروز سررسید است" to JibColors.Saving
+                daysLeft == 0 -> "امروز سررسید است" to JibColors.Warning
                 else -> "${Persian.toFa(daysLeft.toString())} روز مانده" to JibColors.TextSecondary
             }
             Text(statusText, color = statusColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)

@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jibyar.app.core.BalanceLogic
 import com.jibyar.app.core.Persian
 import com.jibyar.app.data.SmsBlockEntity
 import com.jibyar.app.sms.CurrencyUnit
@@ -62,10 +63,12 @@ import com.jibyar.app.sms.SmsRegexGenerator
 import com.jibyar.app.sms.SmsToken
 import com.jibyar.app.sms.TokenRole
 import com.jibyar.app.ui.MainViewModel
+import com.jibyar.app.ui.components.BadgeChip
 import com.jibyar.app.ui.components.ConfirmDialog
 import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibHeader
 import com.jibyar.app.ui.components.JibTextField
+import com.jibyar.app.ui.components.ManualBalanceDialog
 import com.jibyar.app.ui.components.PillButton
 import com.jibyar.app.ui.components.ProgressBar
 import com.jibyar.app.ui.components.SectionTitle
@@ -119,6 +122,7 @@ fun SmsBlockEditorScreen(
 ) {
     val context = LocalContext.current
     val blocks by vm.blocks.collectAsStateWithLifecycle()
+    val transactions by vm.transactions.collectAsStateWithLifecycle()
     val existing = remember(blockId, blocks) { blocks.firstOrNull { it.id == blockId } }
 
     var loadedKey by remember { mutableStateOf(Long.MIN_VALUE) }
@@ -129,6 +133,9 @@ fun SmsBlockEditorScreen(
     var senders by remember { mutableStateOf<List<String>>(emptyList()) }
     var senderInput by remember { mutableStateOf("") }
     var createdAt by remember { mutableStateOf(System.currentTimeMillis()) }
+    var manualBalance by remember { mutableStateOf<Long?>(null) }
+    var manualBalanceUpdatedAt by remember { mutableStateOf<Long?>(null) }
+    var showBalanceDialog by remember { mutableStateOf(false) }
 
     val depositState = remember { PatternState() }
     val withdrawalState = remember { PatternState() }
@@ -186,6 +193,8 @@ fun SmsBlockEditorScreen(
             unit = existing.unit
             senders = existing.senders
             createdAt = existing.createdAt
+            manualBalance = existing.manualBalance
+            manualBalanceUpdatedAt = existing.manualBalanceUpdatedAt
             depositState.load(existing.depositSample, existing.depositRegex)
             withdrawalState.load(existing.withdrawalSample, existing.withdrawalRegex)
         } else if (blockId <= 0L && loadedKey != 0L) {
@@ -194,6 +203,15 @@ fun SmsBlockEditorScreen(
     }
 
     val state = if (activeTab == 0) depositState else withdrawalState
+
+    val balanceLookupName = existing?.name ?: name
+    val balanceTempBlock = SmsBlockEntity(
+        id = if (blockId > 0L) blockId else 0L,
+        name = balanceLookupName,
+        manualBalance = manualBalance,
+        manualBalanceUpdatedAt = manualBalanceUpdatedAt
+    )
+    val balanceState = BalanceLogic.resolve(balanceTempBlock, transactions)
 
     fun addSender(raw: String) {
         val clean = raw.trim()
@@ -250,6 +268,80 @@ fun SmsBlockEditorScreen(
                         onCheckedChange = { autoAsk = it },
                         colors = jibSwitchColors()
                     )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // ---------- مانده‌ی حساب: دستی یا خودکار از پیامک ----------
+        JibCard(modifier = Modifier.fillMaxWidth()) {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("مانده‌ی حساب", color = JibColors.TextSecondary, fontSize = 11.sp)
+                        Spacer(Modifier.height(2.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = balanceState.effective?.let { Persian.moneyT(it) } ?: "نامشخص",
+                                color = if (balanceState.isManual) JibColors.AccentSoft else JibColors.TextPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (balanceState.isManual) {
+                                Spacer(Modifier.width(6.dp))
+                                BadgeChip(text = "دستی", color = JibColors.Warning)
+                            } else if (balanceState.auto != null) {
+                                Spacer(Modifier.width(6.dp))
+                                BadgeChip(text = "از پیامک", color = JibColors.Income)
+                            }
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            text = if (balanceState.isManual) {
+                                "تا وقتی این مقدار ثبت است، مانده‌ی نمایشی همین است." +
+                                    if (balanceState.hasNewerSmsThanManual)
+                                        " پیامک جدیدتر: ${Persian.moneyT(balanceState.auto ?: 0L)}" else ""
+                            } else "از آخرین پیامک دارای مانده‌ی همین بلوک خوانده می‌شود؛ می‌توانی دستی تغییرش دهی.",
+                            color = JibColors.TextSecondary,
+                            fontSize = 10.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PillButton(
+                        text = "تنظیم دستی مانده",
+                        onClick = { showBalanceDialog = true },
+                        modifier = Modifier.weight(1f),
+                        background = JibColors.SurfaceHi,
+                        contentColor = JibColors.TextPrimary,
+                        borderColor = JibColors.Ring,
+                        height = 40.dp,
+                        fontSize = 12,
+                        bold = false
+                    )
+                    if (balanceState.isManual) {
+                        PillButton(
+                            text = "برگشت به مانده خودکار پیامک",
+                            onClick = {
+                                manualBalance = null
+                                manualBalanceUpdatedAt = null
+                                if (blockId > 0L && existing != null) vm.clearManualBalance(existing)
+                            },
+                            modifier = Modifier.weight(1.3f),
+                            background = JibColors.SurfaceHi,
+                            contentColor = JibColors.Warning,
+                            borderColor = JibColors.Ring,
+                            height = 40.dp,
+                            fontSize = 11,
+                            bold = false
+                        )
+                    }
                 }
             }
         }
@@ -427,7 +519,7 @@ fun SmsBlockEditorScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "برای اینکه تراکنش ثبت شود، یک عدد را «مبلغ» کن.",
-                    color = JibColors.Saving,
+                    color = JibColors.Warning,
                     fontSize = 11.sp
                 )
             }
@@ -511,7 +603,7 @@ fun SmsBlockEditorScreen(
                     if (toman <= 0L) {
                         Text(
                             "مبلغ صفر شد — نقش عددها را بررسی کن.",
-                            color = JibColors.Saving,
+                            color = JibColors.Warning,
                             fontSize = 11.sp
                         )
                     }
@@ -551,7 +643,9 @@ fun SmsBlockEditorScreen(
                             depositRegex = depositState.regex,
                             withdrawalSample = withdrawalState.sample,
                             withdrawalRegex = withdrawalState.regex,
-                            createdAt = createdAt
+                            createdAt = createdAt,
+                            manualBalance = manualBalance,
+                            manualBalanceUpdatedAt = manualBalanceUpdatedAt
                         )
                         vm.saveBlock(entity) {
                             saving = false
@@ -600,7 +694,7 @@ fun SmsBlockEditorScreen(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "در حال خواندن پیامک‌های «${existing.name}»… ${(importProgress * 100).toInt()}٪",
-                    color = JibColors.Saving,
+                    color = JibColors.Warning,
                     fontSize = 11.sp
                 )
                 Spacer(Modifier.height(6.dp))
@@ -610,7 +704,7 @@ fun SmsBlockEditorScreen(
                 Spacer(Modifier.height(8.dp))
                 JibCard(
                     modifier = Modifier.fillMaxWidth(),
-                    borderColor = if (importWarning) JibColors.Saving.copy(alpha = 0.5f) else JibColors.Income.copy(alpha = 0.5f)
+                    borderColor = if (importWarning) JibColors.Warning.copy(alpha = 0.5f) else JibColors.Income.copy(alpha = 0.5f)
                 ) {
                     Text(
                         text = importMessage ?: "",
@@ -660,7 +754,7 @@ fun SmsBlockEditorScreen(
                     if (inboxSenders.isEmpty()) {
                         Text(
                             "پیامکی پیدا نشد یا اجازه‌ی خواندن پیامک داده نشده است.",
-                            color = JibColors.Saving,
+                            color = JibColors.Warning,
                             fontSize = 12.sp
                         )
                     } else {
@@ -745,6 +839,27 @@ fun SmsBlockEditorScreen(
             onDismiss = { showDeleteConfirm = false }
         )
     }
+
+    if (showBalanceDialog) {
+        ManualBalanceDialog(
+            blockTitle = balanceLookupName,
+            blockUnitLabel = CurrencyUnit.fromName(unit).label,
+            balance = balanceState,
+            onDismiss = { showBalanceDialog = false },
+            onSaveManual = { value ->
+                manualBalance = value
+                manualBalanceUpdatedAt = System.currentTimeMillis()
+                if (blockId > 0L && existing != null) vm.setManualBalance(existing, value)
+                showBalanceDialog = false
+            },
+            onClearManual = {
+                manualBalance = null
+                manualBalanceUpdatedAt = null
+                if (blockId > 0L && existing != null) vm.clearManualBalance(existing)
+                showBalanceDialog = false
+            }
+        )
+    }
 }
 
 @Composable
@@ -761,14 +876,14 @@ private fun TokenChip(token: SmsToken, onRoleSelected: (TokenRole) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val accent = when (token.role) {
         TokenRole.AMOUNT -> JibColors.Income
-        TokenRole.BALANCE -> JibColors.Saving
+        TokenRole.BALANCE -> JibColors.Warning
         TokenRole.DATE -> JibColors.AccentSoft
         TokenRole.TIME -> JibColors.AccentSoft
         TokenRole.IGNORE -> JibColors.Ring
     }
     val background = when (token.role) {
         TokenRole.AMOUNT -> JibColors.Income.copy(alpha = 0.20f)
-        TokenRole.BALANCE -> JibColors.Saving.copy(alpha = 0.20f)
+        TokenRole.BALANCE -> JibColors.Warning.copy(alpha = 0.20f)
         TokenRole.DATE -> JibColors.Accent.copy(alpha = 0.35f)
         TokenRole.TIME -> JibColors.Accent.copy(alpha = 0.20f)
         TokenRole.IGNORE -> JibColors.SurfaceHi

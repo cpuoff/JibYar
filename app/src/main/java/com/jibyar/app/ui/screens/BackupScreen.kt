@@ -53,7 +53,6 @@ fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
     val categories by vm.categories.collectAsStateWithLifecycle()
     val blocks by vm.blocks.collectAsStateWithLifecycle()
     val installments by vm.installments.collectAsStateWithLifecycle()
-    val goals by vm.goals.collectAsStateWithLifecycle()
     val debts by vm.debts.collectAsStateWithLifecycle()
 
     var status by remember { mutableStateOf<String?>(null) }
@@ -152,7 +151,7 @@ fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
 
         Text(
-            text = "همه‌ی داده‌های JibYar (تراکنش‌ها، دسته‌ها، بلوک‌های پیامک، سررسیدها، بودجه‌ها، هدف‌ها، دنگ‌ها و میان‌برها) " +
+            text = "همه‌ی داده‌های JibYar (تراکنش‌ها، دسته‌ها، بلوک‌های پیامک، سررسیدها، بودجه‌ها، دنگ‌ها و میان‌برها) " +
                 "در یک فایل JSON ذخیره می‌شود. فایل فقط روی گوشی خودت ساخته می‌شود و جایی فرستاده نمی‌شود.",
             color = JibColors.TextSecondary,
             fontSize = 12.sp,
@@ -170,7 +169,6 @@ fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
                 BackupStatRow("دسته‌ها", categories.size)
                 BackupStatRow("بلوک‌های پیامک", blocks.size)
                 BackupStatRow("سررسیدها", installments.size)
-                BackupStatRow("هدف‌های پس‌انداز", goals.size)
                 BackupStatRow("دنگ و قرض", debts.size)
             }
         }
@@ -224,7 +222,7 @@ fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         Text(
             "هشدار: بازیابی، داده‌های فعلی برنامه را با محتوای فایل جایگزین می‌کند.",
-            color = JibColors.Saving,
+            color = JibColors.Warning,
             fontSize = 11.sp
         )
 
@@ -247,7 +245,6 @@ fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
                 "${Persian.toFa(importData.categories.size.toString())} دسته، " +
                 "${Persian.toFa(importData.blocks.size.toString())} بلوک پیامک، " +
                 "${Persian.toFa(importData.installments.size.toString())} سررسید، " +
-                "${Persian.toFa(importData.goals.size.toString())} هدف، " +
                 "${Persian.toFa(importData.debts.size.toString())} دنگ/قرض، " +
                 "${Persian.toFa(importData.shortcuts.size.toString())} میان‌بر.",
             confirmText = "بازیابی",

@@ -31,7 +31,7 @@ class Converters {
         DebtEntity::class,
         ShortcutEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -72,6 +72,28 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * مهاجرت نسخه‌ی 2 به 3: افزودن دو ستون nullable برای مانده‌ی دستی هر بلوک پیامک.
+         * همه‌ی بلوک‌ها، تراکنش‌ها، دسته‌ها و سررسیدها دست‌نخورده می‌مانند.
+         */
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val columns = mutableSetOf<String>()
+                db.query("PRAGMA table_info(sms_blocks)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0) columns.add(cursor.getString(nameIndex))
+                    }
+                }
+                if ("manualBalance" !in columns) {
+                    db.execSQL("ALTER TABLE sms_blocks ADD COLUMN manualBalance INTEGER")
+                }
+                if ("manualBalanceUpdatedAt" !in columns) {
+                    db.execSQL("ALTER TABLE sms_blocks ADD COLUMN manualBalanceUpdatedAt INTEGER")
+                }
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -79,7 +101,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "jibyar.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

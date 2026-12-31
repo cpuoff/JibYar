@@ -31,7 +31,6 @@ import com.jibyar.app.core.JalaliCalendar
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
 import com.jibyar.app.data.CategoryEntity
-import com.jibyar.app.data.SavingsGoalEntity
 import com.jibyar.app.data.TransactionEntity
 import com.jibyar.app.data.TxType
 import com.jibyar.app.ui.MainViewModel
@@ -50,7 +49,6 @@ fun BudgetGoalsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val budgets by vm.budgets.collectAsStateWithLifecycle()
-    val goals by vm.goals.collectAsStateWithLifecycle()
 
     val today = remember { JalaliDate.today() }
     var viewYear by remember { mutableStateOf(today.year) }
@@ -68,9 +66,6 @@ fun BudgetGoalsScreen(vm: MainViewModel, onBack: () -> Unit) {
         mutableStateOf(if (totalBudget > 0L) Persian.group(totalBudget) else "")
     }
     var limitDialogCategory by remember { mutableStateOf<CategoryEntity?>(null) }
-    var goalDialog by remember { mutableStateOf<SavingsGoalEntity?>(null) }
-    var newGoalDialog by remember { mutableStateOf(false) }
-    var deleteGoalTarget by remember { mutableStateOf<SavingsGoalEntity?>(null) }
 
     Column(
         modifier = Modifier
@@ -78,7 +73,7 @@ fun BudgetGoalsScreen(vm: MainViewModel, onBack: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
-        JibHeader(title = "بودجه و هدف", showBack = true, onBack = onBack)
+        JibHeader(title = "بودجه", showBack = true, onBack = onBack)
 
         Spacer(Modifier.height(10.dp))
 
@@ -232,87 +227,6 @@ fun BudgetGoalsScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
         }
 
-        Spacer(Modifier.height(22.dp))
-
-        // ---------- هدف‌های پس‌انداز ----------
-        SectionTitle(
-            text = "هدف‌های پس‌انداز",
-            trailing = {
-                PillButton(
-                    text = "+ هدف جدید",
-                    onClick = { newGoalDialog = true },
-                    height = 34.dp,
-                    fontSize = 11,
-                    background = JibColors.SurfaceHi,
-                    contentColor = JibColors.TextPrimary,
-                    borderColor = JibColors.Ring,
-                    bold = false
-                )
-            }
-        )
-        Spacer(Modifier.height(10.dp))
-        if (goals.isEmpty()) {
-            EmptyText("هنوز هدفی تعیین نکرده‌ای.")
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                goals.forEach { goal ->
-                    JibCard(modifier = Modifier.fillMaxWidth()) {
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("🎯", fontSize = 20.sp)
-                                Spacer(Modifier.width(8.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(goal.title.ifBlank { "هدف" }, color = JibColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = "${Persian.moneyT(goal.saved)} از ${Persian.moneyT(goal.target)}",
-                                        color = JibColors.TextSecondary,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                                Text(
-                                    text = if (goal.target > 0L) "${Persian.toFa(((goal.saved * 100) / goal.target).coerceIn(0, 100).toString())}٪" else "",
-                                    color = JibColors.Saving,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            ProgressBar(
-                                fraction = if (goal.target > 0L) goal.saved.toFloat() / goal.target.toFloat() else 0f,
-                                color = JibColors.Saving,
-                                height = 6.dp
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PillButton(
-                                    text = "افزودن مبلغ",
-                                    onClick = { goalDialog = goal },
-                                    modifier = Modifier.weight(1f),
-                                    height = 36.dp,
-                                    fontSize = 11,
-                                    background = JibColors.SurfaceHi,
-                                    contentColor = JibColors.TextPrimary,
-                                    borderColor = JibColors.Ring,
-                                    bold = false
-                                )
-                                PillButton(
-                                    text = "حذف",
-                                    onClick = { deleteGoalTarget = goal },
-                                    modifier = Modifier.width(70.dp),
-                                    height = 36.dp,
-                                    fontSize = 11,
-                                    background = JibColors.Surface,
-                                    contentColor = JibColors.TextSecondary,
-                                    borderColor = JibColors.Divider,
-                                    bold = false
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         Spacer(Modifier.height(28.dp))
     }
 
@@ -328,52 +242,6 @@ fun BudgetGoalsScreen(vm: MainViewModel, onBack: () -> Unit) {
             onConfirm = { amount ->
                 vm.setBudget(monthKey, limitCategory.id, amount)
                 limitDialogCategory = null
-            }
-        )
-    }
-
-    // ---------- دیالوگ افزودن به هدف ----------
-    val goalTarget = goalDialog
-    if (goalTarget != null) {
-        AmountDialog(
-            title = "افزودن به «${goalTarget.title}»",
-            hint = "برای برداشت از هدف، عدد منفی وارد کن — فعلاً مبلغ مثبت اضافه می‌شود.",
-            initial = 0L,
-            onDismiss = { goalDialog = null },
-            onConfirm = { amount ->
-                vm.addToGoal(goalTarget, amount)
-                goalDialog = null
-            }
-        )
-    }
-
-    // ---------- دیالوگ هدف جدید ----------
-    if (newGoalDialog) {
-        NewGoalDialog(
-            onDismiss = { newGoalDialog = false },
-            onSave = { title, target ->
-                vm.saveGoal(SavingsGoalEntity(title = title, target = target, saved = 0L))
-                newGoalDialog = false
-            }
-        )
-    }
-
-    // ---------- حذف هدف ----------
-    if (deleteGoalTarget != null) {
-        val target = deleteGoalTarget!!
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { deleteGoalTarget = null },
-            containerColor = JibColors.SurfaceHi,
-            title = { Text("حذف هدف", color = JibColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = { Text("هدف «${target.title}» حذف شود؟", color = JibColors.TextSecondary) },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.deleteGoal(target)
-                    deleteGoalTarget = null
-                }) { Text("حذف", color = JibColors.Expense, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteGoalTarget = null }) { Text("انصراف", color = JibColors.TextSecondary) }
             }
         )
     }
@@ -411,55 +279,6 @@ private fun AmountDialog(
             TextButton(onClick = { onConfirm(Persian.parseLong(text) ?: 0L) }) {
                 Text("ذخیره", color = JibColors.AccentSoft, fontWeight = FontWeight.Bold)
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", color = JibColors.TextSecondary) }
-        }
-    )
-}
-
-@Composable
-private fun NewGoalDialog(onDismiss: () -> Unit, onSave: (String, Long) -> Unit) {
-    var title by remember { mutableStateOf("") }
-    var targetText by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = JibColors.SurfaceHi,
-        title = { Text("هدف جدید", color = JibColors.TextPrimary, fontWeight = FontWeight.Bold) },
-        text = {
-            Column {
-                JibTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    placeholder = "مثلاً سفر شمال",
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(8.dp))
-                JibTextField(
-                    value = targetText,
-                    onValueChange = { input ->
-                        targetText = if (input.isBlank()) "" else Persian.group(Persian.parseLong(input) ?: 0L)
-                    },
-                    placeholder = "مبلغ هدف (تومان)",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (error != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(error ?: "", color = JibColors.Expense, fontSize = 12.sp)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val target = Persian.parseLong(targetText) ?: 0L
-                if (title.isBlank() || target <= 0L) {
-                    error = "عنوان و مبلغ هدف را وارد کن."
-                } else {
-                    onSave(title.trim(), target)
-                }
-            }) { Text("افزودن", color = JibColors.AccentSoft, fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("انصراف", color = JibColors.TextSecondary) }

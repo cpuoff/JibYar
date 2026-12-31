@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jibyar.app.ui.components.CircleIcon
@@ -25,9 +26,10 @@ import com.jibyar.app.ui.theme.JibColors
 private data class MoreItem(val title: String, val icon: String, val route: String)
 
 private val moreItems = listOf(
+    MoreItem("پیامک‌های شناسایی‌شده", "📩", "sms_all"),
     MoreItem("بلوک‌های پیامک", "✉️", "sms_blocks"),
     MoreItem("سررسیدها", "📅", "installments"),
-    MoreItem("بودجه و هدف", "🎯", "budget"),
+    MoreItem("بودجه", "🎯", "budget"),
     MoreItem("دنگ و قرض", "🤝", "debts"),
     MoreItem("نمودارها و آمار", "📊", "charts"),
     MoreItem("پشتیبان", "💾", "backup"),
@@ -86,6 +88,6 @@ private fun MoreCell(title: String, icon: String, onClick: () -> Unit, modifier:
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         CircleIcon(icon = icon, size = 68.dp, iconSize = 27, onClick = onClick)
         Spacer(Modifier.height(8.dp))
-        Text(text = title, color = JibColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
+        Text(text = title, color = JibColors.TextSecondary, fontSize = 11.sp, maxLines = 2, textAlign = TextAlign.Center)
     }
 }

@@ -94,7 +94,7 @@ fun CategoryManagerSheet(
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "ترتیب دلخواهت را با «بالا» و «پایین» مرتب کن؛ همین ترتیب در خانه و «+ ثبت» نمایش داده می‌شود.",
+                text = "ترتیب دلخواهت را با «بالا» و «پایین» مرتب کن؛ همین ترتیب در خانه و «ثبت» نمایش داده می‌شود.",
                 color = JibColors.TextSecondary,
                 fontSize = 11.sp,
                 lineHeight = 18.sp

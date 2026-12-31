@@ -75,6 +75,7 @@ import com.jibyar.app.ui.screens.MoreScreen
 import com.jibyar.app.ui.screens.ReportsScreen
 import com.jibyar.app.ui.screens.SmsBlockEditorScreen
 import com.jibyar.app.ui.screens.SmsBlocksScreen
+import com.jibyar.app.ui.screens.SmsTransactionsScreen
 import com.jibyar.app.ui.theme.JibColors
 
 @Composable
@@ -181,7 +182,8 @@ fun AppRoot(
                             }
                         },
                         onGoBudget = { navController.navigate("budget") },
-                        onGoSmsBlocks = { navController.navigate("sms_blocks") }
+                        onGoSmsBlocks = { navController.navigate("sms_blocks") },
+                        onGoSmsAll = { navController.navigate("sms_all") }
                     )
                 }
 
@@ -224,7 +226,15 @@ fun AppRoot(
                     SmsBlocksScreen(
                         vm = vm,
                         onBack = { navController.popBackStack() },
-                        onEditBlock = { blockId -> navController.navigate("sms_block_edit/$blockId") }
+                        onEditBlock = { blockId -> navController.navigate("sms_block_edit/$blockId") },
+                        onOpenAllSms = { navController.navigate("sms_all") }
+                    )
+                }
+
+                composable("sms_all") {
+                    SmsTransactionsScreen(
+                        vm = vm,
+                        onBack = { navController.popBackStack() }
                     )
                 }
 
@@ -293,7 +303,7 @@ private fun JibBottomBar(currentRoute: String, onSelect: (String) -> Unit) {
 
     val tabs = listOf(
         Tab("home", "خانه", R.drawable.ic_nav_home),
-        Tab("add", "+ ثبت", R.drawable.ic_nav_add),
+        Tab("add", "ثبت", R.drawable.ic_nav_add),
         Tab("reports", "گزارش", R.drawable.ic_nav_chart),
         Tab("more", "بیشتر", R.drawable.ic_nav_more)
     )

@@ -50,9 +50,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val budgets: StateFlow<List<BudgetEntity>> =
         dao.observeBudgets().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val goals: StateFlow<List<SavingsGoalEntity>> =
-        dao.observeGoals().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
     val debts: StateFlow<List<DebtEntity>> =
         dao.observeDebts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -158,6 +155,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteBlock(block: SmsBlockEntity) {
         viewModelScope.launch { dao.deleteBlock(block) }
+    }
+
+    /**
+     * ثبت مانده‌ی دستی برای یک بلوک (به تومان).
+     * تا وقتی این مقدار پاک نشود، مانده‌ی نمایشی بلوک همان است و پیامک‌های جدیدتر
+     * آن را بازنویسی نمی‌کنند. با فرستادن null مانده به مانده‌ی خودکار پیامک برمی‌گردد.
+     */
+    fun setManualBalance(block: SmsBlockEntity, balance: Long?) {
+        viewModelScope.launch {
+            val updated = block.copy(
+                manualBalance = balance,
+                manualBalanceUpdatedAt = if (balance != null) System.currentTimeMillis() else null
+            )
+            dao.updateBlock(updated)
+        }
+    }
+
+    /** پاک‌کردن مانده‌ی دستی و برگشت به مانده‌ی خودکار خوانده‌شده از پیامک‌ها */
+    fun clearManualBalance(block: SmsBlockEntity) {
+        setManualBalance(block, null)
     }
 
     /**
@@ -304,25 +321,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }
-    }
-
-    // ------------------------------------------------------------ هدف‌ها
-
-    fun saveGoal(goal: SavingsGoalEntity) {
-        viewModelScope.launch {
-            if (goal.id == 0L) dao.insertGoal(goal) else dao.updateGoal(goal)
-        }
-    }
-
-    fun addToGoal(goal: SavingsGoalEntity, delta: Long) {
-        viewModelScope.launch {
-            val newSaved = (goal.saved + delta).coerceAtLeast(0L)
-            dao.updateGoal(goal.copy(saved = newSaved))
-        }
-    }
-
-    fun deleteGoal(goal: SavingsGoalEntity) {
-        viewModelScope.launch { dao.deleteGoal(goal) }
     }
 
     // ------------------------------------------------------------ دنگ و قرض

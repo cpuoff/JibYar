@@ -57,7 +57,6 @@ fun TransactionDetailSheet(
 
     val sign = when (tx.type) {
         TxType.INCOME -> "+"
-        TxType.SAVING -> "→"
         else -> "−"
     }
     val date = JalaliDate.fromIso(tx.dateJalali)
@@ -103,7 +102,7 @@ fun TransactionDetailSheet(
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = "این تراکنش از پیامک بانکی ثبت شده و هنوز دسته‌بندی نشده؛ یکی از دسته‌ها را انتخاب کن:",
-                    color = JibColors.Saving,
+                    color = JibColors.Warning,
                     fontSize = 12.sp,
                     lineHeight = 19.sp
                 )

@@ -136,7 +136,7 @@ interface JibYarDao {
     @Query("DELETE FROM budgets")
     suspend fun clearBudgets()
 
-    // ---------- هدف‌های پس‌انداز ----------
+    // ---------- جدول قدیمی goals (فقط برای سازگاری پشتیبان و اسکیمای دیتابیس) ----------
     @Query("SELECT * FROM goals ORDER BY createdAt DESC")
     fun observeGoals(): Flow<List<SavingsGoalEntity>>
 

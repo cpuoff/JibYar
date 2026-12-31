@@ -2,6 +2,7 @@ package com.jibyar.app.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -297,17 +299,14 @@ fun PocketBadge(size: Dp = 44.dp) {
             .size(size)
             .shadow(8.dp, RoundedCornerShape(size * 0.3f), ambientColor = JibColors.HeroGlow, spotColor = JibColors.HeroGlow)
             .clip(RoundedCornerShape(size * 0.3f))
-            .background(
-                Brush.linearGradient(listOf(Color(0xFF7A2F49), JibColors.HeroTop, JibColors.Hero))
-            )
             .border(1.dp, JibColors.HeroBorder, RoundedCornerShape(size * 0.3f)),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            painter = painterResource(id = R.drawable.ic_pocket),
-            contentDescription = null,
-            tint = Color.Unspecified,
-            modifier = Modifier.size(size * 0.56f)
+        Image(
+            painter = painterResource(id = R.drawable.jibyar_logo),
+            contentDescription = "JibYar",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
         )
     }
 }
@@ -468,13 +467,11 @@ fun ProgressBar(
 
 fun typeLabel(type: String): String = when (type) {
     TxType.INCOME -> "درآمد"
-    TxType.SAVING -> "پس‌انداز"
     else -> "هزینه"
 }
 
 fun typeColor(type: String): Color = when (type) {
     TxType.INCOME -> JibColors.Income
-    TxType.SAVING -> JibColors.Saving
     else -> JibColors.Expense
 }
 
@@ -489,7 +486,7 @@ fun SegmentedTypePicker(selected: String, onSelect: (String) -> Unit, modifier: 
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        val options = listOf(TxType.EXPENSE, TxType.INCOME, TxType.SAVING)
+        val options = listOf(TxType.EXPENSE, TxType.INCOME)
         options.forEach { type ->
             val active = selected == type
             val activeColor = typeColor(type)
@@ -717,7 +714,6 @@ fun TransactionRow(
         Column(horizontalAlignment = Alignment.End) {
             val sign = when (tx.type) {
                 TxType.INCOME -> "+"
-                TxType.SAVING -> "→"
                 else -> "−"
             }
             Text(

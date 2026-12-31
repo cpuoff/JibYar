@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jibyar.app.core.BalanceLogic
+import com.jibyar.app.core.BlockBalance
+import com.jibyar.app.core.Persian
 import com.jibyar.app.data.SmsBlockEntity
 import com.jibyar.app.sms.CurrencyUnit
 import com.jibyar.app.ui.MainViewModel
@@ -44,6 +47,7 @@ import com.jibyar.app.ui.components.CircleIcon
 import com.jibyar.app.ui.components.EmptyText
 import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibHeader
+import com.jibyar.app.ui.components.ManualBalanceDialog
 import com.jibyar.app.ui.components.PillButton
 import com.jibyar.app.ui.components.ProgressBar
 import com.jibyar.app.ui.theme.JibColors
@@ -59,10 +63,16 @@ fun hasSmsPermissions(context: Context): Boolean {
 fun SmsBlocksScreen(
     vm: MainViewModel,
     onBack: () -> Unit,
-    onEditBlock: (Long) -> Unit
+    onEditBlock: (Long) -> Unit,
+    onOpenAllSms: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val blocks by vm.blocks.collectAsStateWithLifecycle()
+    val transactions by vm.transactions.collectAsStateWithLifecycle()
+    val smsTransactions = remember(transactions) { transactions.filter { it.source == "sms" } }
+    val totalBalance = remember(blocks, transactions) { BalanceLogic.totalBalance(blocks, transactions) }
+    val manualCount = remember(blocks) { BalanceLogic.manualBalanceCount(blocks) }
+    var balanceDialogBlockId by remember { mutableStateOf<Long?>(null) }
 
     var permissionTick by remember { mutableStateOf(0) }
     val hasSmsPermission = remember(permissionTick) { hasSmsPermissions(context) }
@@ -231,6 +241,20 @@ fun SmsBlocksScreen(
 
         Spacer(Modifier.height(14.dp))
 
+        PillButton(
+            text = "همه‌ی پیامک‌های شناسایی‌شده (${smsTransactions.size})",
+            onClick = onOpenAllSms,
+            modifier = Modifier.fillMaxWidth(),
+            background = JibColors.SurfaceHi,
+            contentColor = JibColors.TextPrimary,
+            borderColor = JibColors.Hairline,
+            height = 44.dp,
+            fontSize = 13,
+            bold = false
+        )
+
+        Spacer(Modifier.height(8.dp))
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -256,16 +280,52 @@ fun SmsBlocksScreen(
             )
         }
 
+        if (totalBalance != null) {
+            Spacer(Modifier.height(12.dp))
+            JibCard(
+                modifier = Modifier.fillMaxWidth(),
+                color = JibColors.Hero,
+                borderColor = JibColors.HeroBorder
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("🏦", fontSize = 22.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "جمع مانده‌ی حساب‌ها",
+                            color = JibColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = if (manualCount > 0) "$manualCount بلوک با مانده‌ی دستی (مصوب همان مقدار است)"
+                            else "از آخرین پیامک دارای مانده‌ی هر بلوک",
+                            color = JibColors.TextPrimary.copy(alpha = 0.7f),
+                            fontSize = 11.sp
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = Persian.moneyT(totalBalance),
+                        color = JibColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+
         if (scanning) {
             Spacer(Modifier.height(10.dp))
-            Text("در حال اسکن 90 روز اخیر صندوق پیامک…", color = JibColors.Saving, fontSize = 12.sp)
+            Text("در حال اسکن 90 روز اخیر صندوق پیامک…", color = JibColors.Warning, fontSize = 12.sp)
         }
 
         if (resultMessage != null) {
             Spacer(Modifier.height(10.dp))
             JibCard(
                 modifier = Modifier.fillMaxWidth(),
-                borderColor = if (resultIsWarning) JibColors.Saving.copy(alpha = 0.5f) else JibColors.Income.copy(alpha = 0.5f)
+                borderColor = if (resultIsWarning) JibColors.Warning.copy(alpha = 0.5f) else JibColors.Income.copy(alpha = 0.5f)
             ) {
                 Text(
                     text = resultMessage ?: "",
@@ -285,12 +345,14 @@ fun SmsBlocksScreen(
                 blocks.forEach { block ->
                     SmsBlockCard(
                         block = block,
+                        balance = BalanceLogic.resolve(block, transactions),
                         isImporting = scanningBlockId == block.id,
                         importProgress = importProgress,
                         busy = scanning || (scanningBlockId != null && scanningBlockId != block.id),
                         onToggle = { vm.setBlockEnabled(block, it) },
                         onEdit = { onEditBlock(block.id) },
-                        onImport = { requestSmsThen(block) }
+                        onImport = { requestSmsThen(block) },
+                        onManualBalance = { balanceDialogBlockId = block.id }
                     )
                 }
             }
@@ -298,18 +360,38 @@ fun SmsBlocksScreen(
 
         Spacer(Modifier.height(28.dp))
     }
+
+    val balanceBlock = blocks.firstOrNull { it.id == balanceDialogBlockId }
+    if (balanceBlock != null) {
+        ManualBalanceDialog(
+            blockTitle = balanceBlock.name,
+            blockUnitLabel = CurrencyUnit.fromName(balanceBlock.unit).label,
+            balance = BalanceLogic.resolve(balanceBlock, transactions),
+            onDismiss = { balanceDialogBlockId = null },
+            onSaveManual = { value ->
+                vm.setManualBalance(balanceBlock, value)
+                balanceDialogBlockId = null
+            },
+            onClearManual = {
+                vm.clearManualBalance(balanceBlock)
+                balanceDialogBlockId = null
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SmsBlockCard(
     block: SmsBlockEntity,
+    balance: BlockBalance,
     isImporting: Boolean,
     importProgress: Float,
     busy: Boolean,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
-    onImport: () -> Unit
+    onImport: () -> Unit,
+    onManualBalance: () -> Unit
 ) {
     val unit = CurrencyUnit.fromName(block.unit)
     JibCard(
@@ -340,7 +422,7 @@ private fun SmsBlockCard(
                         Spacer(Modifier.width(6.dp))
                         BadgeChip(
                             text = unit.label,
-                            color = if (unit == CurrencyUnit.RIAL) JibColors.Saving else JibColors.Income
+                            color = if (unit == CurrencyUnit.RIAL) JibColors.Warning else JibColors.Income
                         )
                     }
                     Spacer(Modifier.height(5.dp))
@@ -365,7 +447,7 @@ private fun SmsBlockCard(
                         if (patterns.isNotEmpty()) {
                             BadgeChip(text = patterns.joinToString(" • "), color = JibColors.Income)
                         } else {
-                            BadgeChip(text = "الگو ثبت نشده", color = JibColors.Saving)
+                            BadgeChip(text = "الگو ثبت نشده", color = JibColors.Warning)
                         }
                         if (block.autoAskCategory) {
                             Spacer(Modifier.width(5.dp))
@@ -384,6 +466,52 @@ private fun SmsBlockCard(
                         uncheckedTrackColor = JibColors.SurfaceHi,
                         uncheckedBorderColor = JibColors.Hairline
                     )
+                )
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // ---------- مانده‌ی حساب: دستی یا از آخرین پیامک ----------
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "مانده: " + (balance.effective?.let { Persian.moneyT(it) } ?: "نامشخص"),
+                            color = if (balance.isManual) JibColors.AccentSoft else JibColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (balance.isManual) {
+                            Spacer(Modifier.width(6.dp))
+                            BadgeChip(text = "دستی", color = JibColors.Warning)
+                        } else if (balance.auto != null) {
+                            Spacer(Modifier.width(6.dp))
+                            BadgeChip(text = "از پیامک", color = JibColors.Income)
+                        }
+                    }
+                    if (balance.isManual && balance.hasNewerSmsThanManual) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "پیامک جدیدتر: ${Persian.moneyT(balance.auto ?: 0L)}",
+                            color = JibColors.Warning,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                PillButton(
+                    text = if (balance.isManual) "تغییر مانده" else "تنظیم دستی مانده",
+                    onClick = onManualBalance,
+                    modifier = Modifier.width(118.dp),
+                    background = JibColors.SurfaceHi,
+                    contentColor = JibColors.TextPrimary,
+                    borderColor = JibColors.Hairline,
+                    height = 36.dp,
+                    fontSize = 11,
+                    bold = false
                 )
             }
 
@@ -420,7 +548,7 @@ private fun SmsBlockCard(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = "در حال خواندن همه‌ی پیامک‌های «${block.name}»… ${(importProgress * 100).toInt()}٪",
-                    color = JibColors.Saving,
+                    color = JibColors.Warning,
                     fontSize = 11.sp
                 )
                 Spacer(Modifier.height(6.dp))

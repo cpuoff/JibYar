@@ -325,7 +325,7 @@ private fun MonthlyAnalytics(
                 title = "میانگین خرج روزانه",
                 value = if (totalExpense == 0L) "—" else Persian.moneyT(totalExpense / days.coerceAtLeast(1)),
                 subtitle = "در $days روز ماه",
-                accent = JibColors.Saving
+                accent = JibColors.Warning
             )
         )
     )
@@ -512,7 +512,7 @@ private fun YearlyAnalytics(
                 title = "میانگین خرج ماهانه",
                 value = if (totalExpense == 0L) "—" else Persian.moneyT(totalExpense / 12),
                 subtitle = "در 12 ماه سال",
-                accent = JibColors.Saving
+                accent = JibColors.Warning
             )
         )
     )

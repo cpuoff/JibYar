@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 object TxType {
     const val EXPENSE = "expense"   // هزینه
     const val INCOME = "income"     // درآمد
-    const val SAVING = "saving"     // پس‌انداز
+    const val SAVING = "saving"     // نوع قدیمی ذخیره‌شده؛ فقط برای سازگاری داده‌های قبلی
 }
 
 object DebtDirection {
@@ -52,7 +52,10 @@ data class SmsBlockEntity(
     val depositRegex: String = "",
     val withdrawalSample: String = "",
     val withdrawalRegex: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    // مانده‌ی دستی (به تومان)؛ null یعنی مانده از آخرین پیامک خوانده شود
+    val manualBalance: Long? = null,
+    val manualBalanceUpdatedAt: Long? = null
 )
 
 @Entity(tableName = "installments")
