@@ -13,7 +13,21 @@ data class SmsProcessResult(
     val block: SmsBlockEntity,
     val isWithdrawal: Boolean,
     val amountToman: Long,
-    val balanceToman: Long?
+    val balanceToman: Long?,
+    val dateJalali: String
+)
+
+/**
+ * نتیجه‌ی تشخیص یک پیامک (حتی وقتی تراکنشی ثبت نشده) برای آمار اسکن:
+ * - senderMatched: دست‌کم یک بلوک با فرستنده‌ی این پیامک تطبیق داشت
+ * - regexMatched: بعد از تطبیق فرستنده، الگوی regex هم خواند و مبلغ معتبر بود
+ * - duplicate: همان پیامک قبلاً ثبت شده بود
+ */
+data class SmsProcessOutcome(
+    val result: SmsProcessResult?,
+    val senderMatched: Boolean,
+    val regexMatched: Boolean,
+    val duplicate: Boolean
 )
 
 /**
@@ -22,25 +36,79 @@ data class SmsProcessResult(
  */
 object SmsProcessor {
 
-    fun smsHash(address: String, body: String, amount: Long, isWithdrawal: Boolean): String {
-        val text = "${SmsMatcher.normalizeNumber(address)}|${body.trim()}|$amount|$isWithdrawal"
+    /**
+     * هش یکتای هر پیامک بانکی.
+     *
+     * از normalizeSender استفاده می‌کند تا فرستنده‌ی حروفی مثل «Bank Mellat» هم درست هش شود
+     * (قبلاً normalizeNumber برای فرستنده‌ی حروفی رشته‌ی خالی می‌داد و هش همه‌ی پیامک‌های
+     * یک بانک یکی می‌شد).
+     *
+     * «دقیقه‌ی ارسال» (timestampMillis / 60000) هم داخل هش است تا دو تراکنش واقعی با مبلغ
+     * یکسان در دو زمان متفاوت با هم تداخل نکنند، ولی اسکن دوباره‌ی همان پیامک صندوق
+     * (با همان timestamp) هرگز تکراری نسازد.
+     */
+    fun smsHash(
+        address: String,
+        body: String,
+        amount: Long,
+        isWithdrawal: Boolean,
+        timestampMillis: Long
+    ): String {
+        val normalizedBody = SmsParser.normalizeText(body)
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        val minuteBucket = Math.floorDiv(timestampMillis, 60_000L)
+        val text = "${SmsMatcher.normalizeSender(address)}|$normalizedBody|$amount|$isWithdrawal|$minuteBucket"
         val digest = MessageDigest.getInstance("SHA-1").digest(text.toByteArray(Charsets.UTF_8))
         val sb = StringBuilder(digest.size * 2)
         for (b in digest) sb.append("%02x".format(b))
         return sb.toString()
     }
 
+    /** پردازش با بلوک‌های فعال؛ برای شنونده‌ی لحظه‌ای. */
     suspend fun process(
         dao: JibYarDao,
         address: String,
         body: String,
         timestampMillis: Long
-    ): SmsProcessResult? {
-        if (body.isBlank()) return null
-        val blocks = dao.getEnabledBlocksOnce()
+    ): SmsProcessResult? = processDetailed(dao, address, body, timestampMillis).result
+
+    /**
+     * پردازش کامل با گزارش وضعیت.
+     * اگر onlyBlockId داده شود (برای «خواندن همه‌ی پیامک‌های قبلی» یک بلوک خاص)، فقط همان بلوک
+     * بررسی می‌شود؛ حتی اگر غیرفعال باشد.
+     */
+    suspend fun processDetailed(
+        dao: JibYarDao,
+        address: String,
+        body: String,
+        timestampMillis: Long,
+        onlyBlockId: Long? = null
+    ): SmsProcessOutcome {
+        val blocks = if (onlyBlockId == null) {
+            dao.getEnabledBlocksOnce()
+        } else {
+            dao.getAllBlocksOnce().filter { it.id == onlyBlockId }
+        }
+        return processWithBlocks(dao, blocks, address, body, timestampMillis)
+    }
+
+    /** پردازش با فهرست بلوک‌های از پیش خوانده‌شده (برای اسکن سریع هزاران پیامک). */
+    suspend fun processWithBlocks(
+        dao: JibYarDao,
+        blocks: List<SmsBlockEntity>,
+        address: String,
+        body: String,
+        timestampMillis: Long
+    ): SmsProcessOutcome {
+        if (body.isBlank()) return SmsProcessOutcome(null, false, false, false)
+        var senderMatched = false
+        var regexMatched = false
+
         for (block in blocks) {
             if (block.senders.isEmpty()) continue
             if (block.senders.none { SmsMatcher.senderMatches(address, it) }) continue
+            senderMatched = true
 
             val withdrawal = if (block.withdrawalRegex.isNotBlank()) {
                 SmsParser.parse(body, block.withdrawalRegex)
@@ -74,12 +142,14 @@ object SmsProcessor {
             val unit = CurrencyUnit.fromName(block.unit)
             val amount = SmsParser.toToman(parsed.amountRaw, unit)
             if (amount <= 0L) continue
+            regexMatched = true
             val balance = parsed.balanceRaw?.let { SmsParser.toToman(it, unit) }?.takeIf { it > 0L }
 
+            // تاریخ شمسی: اول از خود پیامک، وگرنه از زمان واقعی پیامک
             val date = SmsParser.parseDate(parsed.dateRaw) ?: JalaliDate.fromMillis(timestampMillis)
-            val hash = smsHash(address, body, amount, isWithdrawal)
+            val hash = smsHash(address, body, amount, isWithdrawal, timestampMillis)
             if (dao.findBySmsHash(hash) != null) {
-                return null
+                return SmsProcessOutcome(null, true, true, true)
             }
 
             val tx = TransactionEntity(
@@ -88,7 +158,8 @@ object SmsProcessor {
                 note = block.name,
                 categoryId = null,
                 dateJalali = date.iso(),
-                createdAt = System.currentTimeMillis(),
+                // زمان واقعی پیامک (نه زمان اسکن) تا تراکنش‌های تاریخی دقیقاً روی زمان خودشان بنشینند
+                createdAt = timestampMillis,
                 needsCategorization = true,
                 source = "sms",
                 smsHash = hash,
@@ -97,14 +168,20 @@ object SmsProcessor {
                 balanceAfter = balance
             )
             val id = dao.insertTransaction(tx)
-            return SmsProcessResult(
-                txId = id,
-                block = block,
-                isWithdrawal = isWithdrawal,
-                amountToman = amount,
-                balanceToman = balance
+            return SmsProcessOutcome(
+                result = SmsProcessResult(
+                    txId = id,
+                    block = block,
+                    isWithdrawal = isWithdrawal,
+                    amountToman = amount,
+                    balanceToman = balance,
+                    dateJalali = date.iso()
+                ),
+                senderMatched = true,
+                regexMatched = true,
+                duplicate = false
             )
         }
-        return null
+        return SmsProcessOutcome(null, senderMatched, regexMatched, false)
     }
 }

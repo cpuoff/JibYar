@@ -1,5 +1,7 @@
 package com.jibyar.app.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,11 +10,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +26,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -33,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -43,10 +50,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.ui.draw.paint
-import androidx.compose.material3.Icon
 import com.jibyar.app.R
 import com.jibyar.app.core.JalaliCalendar
 import com.jibyar.app.core.JalaliDate
@@ -54,6 +57,16 @@ import com.jibyar.app.core.Persian
 import com.jibyar.app.data.CategoryEntity
 import com.jibyar.app.data.TxType
 import com.jibyar.app.ui.theme.JibColors
+import kotlin.math.abs
+
+private val CardShape = RoundedCornerShape(20.dp)
+
+/** رنگ شاخص برای هر ایموجی/دسته (برای نشان‌های رنگی و نمودارها) */
+fun tintForIcon(icon: String, salt: Long = 0L): Color {
+    val palette = JibColors.ChartPalette
+    val hash = icon.hashCode() * 31 + salt.toInt()
+    return palette[abs(hash) % palette.size]
+}
 
 // ---------------------------------------------------------------- فیلد متنی
 
@@ -82,8 +95,8 @@ fun JibTextField(
         minLines = minLines,
         maxLines = maxLines,
         keyboardOptions = keyboardOptions,
-        textStyle = textStyle,
-        shape = RoundedCornerShape(14.dp),
+        textStyle = textStyle.copy(fontFeatureSettings = "tnum"),
+        shape = RoundedCornerShape(16.dp),
         isError = isError,
         trailingIcon = trailing,
         colors = OutlinedTextFieldDefaults.colors(
@@ -91,9 +104,9 @@ fun JibTextField(
             unfocusedTextColor = JibColors.TextPrimary,
             focusedContainerColor = JibColors.Surface,
             unfocusedContainerColor = JibColors.Surface,
-            cursorColor = JibColors.Accent,
+            cursorColor = JibColors.AccentSoft,
             focusedBorderColor = JibColors.Accent,
-            unfocusedBorderColor = JibColors.Ring,
+            unfocusedBorderColor = JibColors.Hairline,
             focusedPlaceholderColor = JibColors.TextSecondary,
             unfocusedPlaceholderColor = JibColors.TextSecondary,
             focusedLabelColor = JibColors.TextSecondary,
@@ -132,7 +145,9 @@ fun PillButton(
             text = text,
             color = if (enabled) contentColor else contentColor.copy(alpha = 0.5f),
             fontSize = fontSize.sp,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -141,15 +156,15 @@ fun PillButton(
 fun JibCard(
     modifier: Modifier = Modifier,
     color: Color = JibColors.Surface,
-    borderColor: Color? = null,
+    borderColor: Color? = JibColors.Hairline,
     contentPadding: Dp = 14.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     var m = modifier
-        .clip(RoundedCornerShape(18.dp))
+        .clip(CardShape)
         .background(color)
-    if (borderColor != null) m = m.border(1.dp, borderColor, RoundedCornerShape(18.dp))
+    if (borderColor != null) m = m.border(1.dp, borderColor, CardShape)
     if (onClick != null) m = m.clickable(onClick = onClick)
     Box(m.padding(contentPadding)) { content() }
 }
@@ -158,11 +173,33 @@ fun JibCard(
 fun HeroCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
-            .background(Brush.verticalGradient(listOf(JibColors.HeroTop, JibColors.Hero)))
-            .border(1.dp, JibColors.HeroBorder, RoundedCornerShape(22.dp))
-            .padding(18.dp)
-    ) { content() }
+            .shadow(
+                elevation = 16.dp,
+                shape = RoundedCornerShape(24.dp),
+                ambientColor = JibColors.HeroGlow.copy(alpha = 0.35f),
+                spotColor = JibColors.HeroGlow.copy(alpha = 0.35f)
+            )
+            .clip(RoundedCornerShape(24.dp))
+            .background(
+                Brush.linearGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0xFF6B2741),
+                        0.45f to JibColors.HeroTop,
+                        1.0f to JibColors.Hero
+                    )
+                )
+            )
+            .border(1.dp, JibColors.HeroBorder, RoundedCornerShape(24.dp))
+    ) {
+        // هاله‌ی داخلی روشن برای عمق بیشتر کارت اصلی
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(4.dp)
+                .border(1.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(20.dp))
+        )
+        Box(Modifier.padding(18.dp)) { content() }
+    }
 }
 
 @Composable
@@ -185,19 +222,84 @@ fun EmptyText(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun HorizontalDivider(color: Color = JibColors.Divider) {
+fun HorizontalDivider(color: Color = JibColors.Hairline) {
     Box(Modifier.fillMaxWidth().height(1.dp).background(color))
+}
+
+/** برچسب کوچک کپسولی (واحد پول، وضعیت و ...) */
+@Composable
+fun BadgeChip(
+    text: String,
+    color: Color = JibColors.AccentSoft,
+    background: Color = color.copy(alpha = 0.14f),
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(background)
+            .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(text, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+/** نوار انتخاب دو/چندگزینه‌ای با قرص متحرک */
+@Composable
+fun SegmentedTabs(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(JibColors.Surface)
+            .border(1.dp, JibColors.Hairline, RoundedCornerShape(18.dp))
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        options.forEachIndexed { index, label ->
+            val active = index == selectedIndex
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (active) Brush.horizontalGradient(
+                            listOf(JibColors.Accent, Color(0xFFB65A72))
+                        ) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                    )
+                    .clickable { onSelect(index) },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = label,
+                    color = if (active) Color.White else JibColors.TextSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
+                )
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- هدر صفحه
 
 @Composable
-fun PocketBadge(size: Dp = 42.dp) {
+fun PocketBadge(size: Dp = 44.dp) {
     Box(
         modifier = Modifier
             .size(size)
+            .shadow(8.dp, RoundedCornerShape(size * 0.3f), ambientColor = JibColors.HeroGlow, spotColor = JibColors.HeroGlow)
             .clip(RoundedCornerShape(size * 0.3f))
-            .background(JibColors.Hero)
+            .background(
+                Brush.linearGradient(listOf(Color(0xFF7A2F49), JibColors.HeroTop, JibColors.Hero))
+            )
             .border(1.dp, JibColors.HeroBorder, RoundedCornerShape(size * 0.3f)),
         contentAlignment = Alignment.Center
     ) {
@@ -216,7 +318,7 @@ fun BackPill(onBack: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
             .background(JibColors.Surface)
-            .border(1.dp, JibColors.Ring, RoundedCornerShape(14.dp))
+            .border(1.dp, JibColors.Hairline, RoundedCornerShape(14.dp))
             .clickable(onClick = onBack)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
@@ -224,8 +326,17 @@ fun BackPill(onBack: () -> Unit) {
     }
 }
 
+/**
+ * هدر صفحه‌ها: در خانه نشان گرادیانی + عنوان «JibYar» + تاریخ امروز؛
+ * در صفحه‌های داخلی دکمه‌ی برگشت + عنوان صفحه.
+ */
 @Composable
-fun JibHeader(title: String? = null, showBack: Boolean = false, onBack: () -> Unit = {}) {
+fun JibHeader(
+    title: String? = null,
+    showBack: Boolean = false,
+    onBack: () -> Unit = {},
+    subtitle: String? = null
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -235,18 +346,30 @@ fun JibHeader(title: String? = null, showBack: Boolean = false, onBack: () -> Un
         if (showBack) {
             BackPill(onBack = onBack)
             Spacer(Modifier.width(10.dp))
-        }
-        Text(
-            text = JalaliDate.today().formatLong(),
-            color = JibColors.TextSecondary,
-            fontSize = 13.sp
-        )
-        Spacer(Modifier.weight(1f))
-        if (!title.isNullOrBlank()) {
-            Text(title, color = JibColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        } else {
+            PocketBadge(46.dp)
             Spacer(Modifier.width(10.dp))
         }
-        PocketBadge()
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title?.takeIf { it.isNotBlank() } ?: "JibYar",
+                color = JibColors.TextPrimary,
+                fontSize = if (title.isNullOrBlank()) 22.sp else 19.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(1.dp))
+            Text(
+                text = subtitle ?: JalaliDate.today().formatLong(),
+                color = JibColors.TextSecondary,
+                fontSize = 12.sp
+            )
+        }
+        if (showBack) {
+            Spacer(Modifier.width(8.dp))
+            PocketBadge(40.dp)
+        }
     }
 }
 
@@ -262,14 +385,21 @@ fun CircleIcon(
     ringColor: Color = JibColors.Ring,
     onClick: (() -> Unit)? = null
 ) {
+    val tint = tintForIcon(icon)
     Box(
         modifier = modifier
             .size(size)
             .clip(CircleShape)
-            .background(if (selected) JibColors.Accent else JibColors.Surface)
+            .background(
+                if (selected) {
+                    Brush.linearGradient(listOf(Color(0xFFB65A72), JibColors.Accent, Color(0xFF7A2F49)))
+                } else {
+                    Brush.linearGradient(listOf(tint.copy(alpha = 0.26f), tint.copy(alpha = 0.10f)))
+                }
+            )
             .border(
-                width = if (selected) 2.dp else 1.5.dp,
-                color = if (selected) JibColors.AccentSoft else ringColor,
+                width = if (selected) 2.dp else 1.2.dp,
+                color = if (selected) JibColors.AccentSoft else tint.copy(alpha = 0.45f).takeIf { ringColor == JibColors.Ring } ?: ringColor,
                 shape = CircleShape
             )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
@@ -307,8 +437,16 @@ fun ProgressBar(
     fraction: Float,
     color: Color,
     modifier: Modifier = Modifier,
-    height: Dp = 8.dp
+    height: Dp = 8.dp,
+    animated: Boolean = true
 ) {
+    val target = fraction.coerceIn(0f, 1f)
+    val animatedValue by animateFloatAsState(
+        targetValue = target,
+        animationSpec = tween(durationMillis = 650),
+        label = "progress"
+    )
+    val shown = if (animated) animatedValue else target
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -318,10 +456,10 @@ fun ProgressBar(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .fillMaxWidth(shown)
                 .height(height)
                 .clip(RoundedCornerShape(height / 2))
-                .background(color)
+                .background(Brush.horizontalGradient(listOf(color.copy(alpha = 0.78f), color)))
         )
     }
 }
@@ -347,24 +485,29 @@ fun SegmentedTypePicker(selected: String, onSelect: (String) -> Unit, modifier: 
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
             .background(JibColors.Surface)
+            .border(1.dp, JibColors.Hairline, RoundedCornerShape(18.dp))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         val options = listOf(TxType.EXPENSE, TxType.INCOME, TxType.SAVING)
         options.forEach { type ->
             val active = selected == type
+            val activeColor = typeColor(type)
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(42.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (active) JibColors.Accent else Color.Transparent)
+                    .background(
+                        if (active) Brush.horizontalGradient(listOf(activeColor.copy(alpha = 0.85f), activeColor.copy(alpha = 0.55f)))
+                        else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                    )
                     .clickable { onSelect(type) },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = typeLabel(type),
-                    color = if (active) Color.White else JibColors.TextSecondary,
+                    color = if (active) Color(0xFF1E1318) else JibColors.TextSecondary,
                     fontSize = 14.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Normal
                 )
@@ -391,7 +534,7 @@ private fun DateDropBox(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(JibColors.SurfaceHi)
-                .border(1.dp, JibColors.Ring, RoundedCornerShape(14.dp))
+                .border(1.dp, JibColors.Hairline, RoundedCornerShape(14.dp))
                 .clickable { expanded = true }
                 .padding(horizontal = 12.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -442,7 +585,7 @@ fun JibDropDown(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .background(JibColors.SurfaceHi)
-                .border(1.dp, JibColors.Ring, RoundedCornerShape(14.dp))
+                .border(1.dp, JibColors.Hairline, RoundedCornerShape(14.dp))
                 .clickable { expanded = true }
                 .padding(horizontal = 12.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -478,15 +621,15 @@ fun JibDropDown(
 
 @Composable
 fun JalaliDateRow(date: JalaliDate, onChange: (JalaliDate) -> Unit, modifier: Modifier = Modifier) {
-    val days = (1..JalaliCalendar.monthLength(date.year, date.month)).map { Persian.toFa(it.toString()) }
+    val days = (1..JalaliCalendar.monthLength(date.year, date.month)).map { it.toString() }
     val months = JalaliCalendar.monthNames.toList()
     val firstYear = 1385
     val lastYear = 1425
-    val years = (firstYear..lastYear).map { Persian.toFa(it.toString()) }
+    val years = (firstYear..lastYear).map { it.toString() }
 
     Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         DateDropBox(
-            text = Persian.toFa(date.day.toString()),
+            text = date.day.toString(),
             options = days,
             selectedIndex = date.day - 1,
             onSelect = { idx -> onChange(date.copy(day = idx + 1)) },
@@ -504,7 +647,7 @@ fun JalaliDateRow(date: JalaliDate, onChange: (JalaliDate) -> Unit, modifier: Mo
             modifier = Modifier.weight(1.35f)
         )
         DateDropBox(
-            text = Persian.toFa(date.year.toString()),
+            text = date.year.toString(),
             options = years,
             selectedIndex = (date.year - firstYear).coerceIn(0, years.size - 1),
             onSelect = { idx ->
@@ -529,8 +672,13 @@ fun TransactionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(JibColors.Surface)
+            .border(
+                1.dp,
+                if (tx.needsCategorization) JibColors.Accent.copy(alpha = 0.55f) else JibColors.Hairline,
+                RoundedCornerShape(18.dp)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically

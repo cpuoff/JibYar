@@ -26,18 +26,19 @@ object Notifications {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val sms = NotificationChannel(
                 CHANNEL_SMS,
-                "پیامک‌های بانکی",
+                "JibYar — تراکنش‌های پیامکی",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "اعلان تراکنش‌های خودکار شناسایی‌شده از پیامک بانک‌ها"
+                description = "JibYar: اعلان تراکنش‌های خودکار شناسایی‌شده از پیامک بانک‌ها"
                 enableVibration(true)
+                enableLights(true)
             }
             val reminder = NotificationChannel(
                 CHANNEL_REMINDER,
-                "یادآوری سررسیدها",
+                "JibYar — یادآوری سررسیدها",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "یادآوری قسط‌ها و قبض‌های نزدیک به سررسید"
+                description = "JibYar: یادآوری قسط‌ها و قبض‌های نزدیک به سررسید"
             }
             nm.createNotificationChannel(sms)
             nm.createNotificationChannel(reminder)

@@ -1,0 +1,989 @@
+package com.jibyar.app.ui.screens
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jibyar.app.core.JalaliCalendar
+import com.jibyar.app.core.JalaliDate
+import com.jibyar.app.core.Persian
+import com.jibyar.app.data.CategoryEntity
+import com.jibyar.app.data.TransactionEntity
+import com.jibyar.app.data.TxType
+import com.jibyar.app.ui.MainViewModel
+import com.jibyar.app.ui.components.EmptyText
+import com.jibyar.app.ui.components.JibCard
+import com.jibyar.app.ui.components.JibHeader
+import com.jibyar.app.ui.components.PillButton
+import com.jibyar.app.ui.components.SegmentedTabs
+import com.jibyar.app.ui.components.SectionTitle
+import com.jibyar.app.ui.theme.JibColors
+import kotlin.math.atan2
+import kotlin.math.hypot
+
+/** صفحه‌ی مستقل «نمودارها و آمار» (از «بیشتر») */
+@Composable
+fun AnalyticsScreen(vm: MainViewModel, onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+    ) {
+        JibHeader(title = "نمودارها و آمار", showBack = true, onBack = onBack)
+        Spacer(Modifier.height(10.dp))
+        AnalyticsContent(vm = vm)
+        Spacer(Modifier.height(28.dp))
+    }
+}
+
+/** محتوای نمودارها؛ هم داخل تب «گزارش» و هم در صفحه‌ی مستقل استفاده می‌شود (بدون اسکرول خودش) */
+@Composable
+fun AnalyticsContent(vm: MainViewModel, modifier: Modifier = Modifier) {
+    val transactions by vm.transactions.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val today = remember { JalaliDate.today() }
+
+    var yearly by rememberSaveable { mutableStateOf(false) }
+    var year by rememberSaveable { mutableStateOf(today.year) }
+    var month by rememberSaveable { mutableStateOf(today.month) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        SegmentedTabs(
+            options = listOf("ماهانه", "سالانه"),
+            selectedIndex = if (yearly) 1 else 0,
+            onSelect = { yearly = it == 1 }
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PillButton(
+                text = if (yearly) "سال قبل" else "ماه قبل",
+                onClick = {
+                    if (yearly) {
+                        year -= 1
+                    } else if (month == 1) {
+                        month = 12
+                        year -= 1
+                    } else {
+                        month -= 1
+                    }
+                },
+                background = JibColors.Surface,
+                contentColor = JibColors.TextPrimary,
+                borderColor = JibColors.Hairline,
+                height = 42.dp,
+                fontSize = 12,
+                bold = false,
+                modifier = Modifier.width(84.dp)
+            )
+            Text(
+                text = if (yearly) "سال $year" else "${JalaliCalendar.monthName(month)} $year",
+                color = JibColors.TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f)
+            )
+            PillButton(
+                text = if (yearly) "سال بعد" else "ماه بعد",
+                onClick = {
+                    if (yearly) {
+                        year += 1
+                    } else if (month == 12) {
+                        month = 1
+                        year += 1
+                    } else {
+                        month += 1
+                    }
+                },
+                background = JibColors.Surface,
+                contentColor = JibColors.TextPrimary,
+                borderColor = JibColors.Hairline,
+                height = 42.dp,
+                fontSize = 12,
+                bold = false,
+                modifier = Modifier.width(84.dp)
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        if (yearly) {
+            YearlyAnalytics(transactions = transactions, categories = categories, year = year)
+        } else {
+            MonthlyAnalytics(transactions = transactions, categories = categories, year = year, month = month)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- ماهانه
+
+private data class CategorySlice(
+    val label: String,
+    val icon: String,
+    val total: Long,
+    val fraction: Float,
+    val color: Color
+)
+
+private data class StatCardData(
+    val title: String,
+    val value: String,
+    val subtitle: String,
+    val accent: Color
+)
+
+@Composable
+private fun MonthlyAnalytics(
+    transactions: List<TransactionEntity>,
+    categories: List<CategoryEntity>,
+    year: Int,
+    month: Int
+) {
+    val monthKey = JalaliDate(year, month, 1).monthKey()
+    val days = JalaliCalendar.monthLength(year, month)
+    val monthTx = remember(transactions, monthKey) {
+        transactions.filter { it.dateJalali.startsWith(monthKey) }
+    }
+
+    val dailyExpense = remember(monthTx, days) {
+        val arr = LongArray(days)
+        monthTx.filter { it.type == TxType.EXPENSE }.forEach { tx ->
+            val d = JalaliDate.fromIso(tx.dateJalali)?.day ?: return@forEach
+            if (d in 1..days) arr[d - 1] += tx.amount
+        }
+        arr
+    }
+    val dailyIncome = remember(monthTx, days) {
+        val arr = LongArray(days)
+        monthTx.filter { it.type == TxType.INCOME }.forEach { tx ->
+            val d = JalaliDate.fromIso(tx.dateJalali)?.day ?: return@forEach
+            if (d in 1..days) arr[d - 1] += tx.amount
+        }
+        arr
+    }
+    val dailyCount = remember(monthTx, days) {
+        val arr = IntArray(days)
+        monthTx.forEach { tx ->
+            val d = JalaliDate.fromIso(tx.dateJalali)?.day ?: return@forEach
+            if (d in 1..days) arr[d - 1] += 1
+        }
+        arr
+    }
+
+    val totalExpense = dailyExpense.sum()
+    val totalIncome = dailyIncome.sum()
+    val totalCount = dailyCount.sum()
+
+    val slices = remember(monthTx, categories) {
+        val catMap = categories.associateBy { it.id }
+        val grouped = monthTx.filter { it.type == TxType.EXPENSE }.groupBy { it.categoryId ?: 0L }
+        val total = grouped.values.sumOf { list -> list.sumOf { it.amount } }.coerceAtLeast(1L)
+        grouped.entries
+            .map { (catId, list) ->
+                val cat = catMap[catId]
+                val amount = list.sumOf { it.amount }
+                Triple(cat?.name ?: "بدون دسته", cat?.icon ?: "📩", amount) to (amount.toFloat() / total)
+            }
+            .sortedByDescending { it.first.third }
+            .mapIndexed { index, (info, fraction) ->
+                CategorySlice(
+                    label = info.first,
+                    icon = info.second,
+                    total = info.third,
+                    fraction = fraction,
+                    color = JibColors.ChartPalette[index % JibColors.ChartPalette.size]
+                )
+            }
+    }
+
+    // ---------- نمودار روزانه خرج و واریز ----------
+    var selectedDay by remember(year, month) { mutableStateOf<Int?>(null) }
+
+    JibCard(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "خرج و واریز روزانه",
+                    color = JibColors.TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                LegendDot(color = JibColors.Income, label = "واریز")
+                Spacer(Modifier.width(10.dp))
+                LegendDot(color = JibColors.Expense, label = "خرج")
+            }
+            Spacer(Modifier.height(8.dp))
+            if (totalExpense == 0L && totalIncome == 0L) {
+                EmptyText("این ماه هنوز تراکنشی ثبت نشده.")
+            } else {
+                DailyBarChart(
+                    expense = dailyExpense.toList(),
+                    income = dailyIncome.toList(),
+                    selectedIndex = selectedDay,
+                    onSelect = { selectedDay = it }
+                )
+                val day = selectedDay
+                if (day != null && day in 0 until days) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "روز ${day + 1} ${JalaliCalendar.monthName(month)}: " +
+                            "خرج ${Persian.moneyT(dailyExpense[day])} • واریز ${Persian.moneyT(dailyIncome[day])} • ${dailyCount[day]} تراکنش",
+                        color = JibColors.AccentSoft,
+                        fontSize = 11.sp,
+                        lineHeight = 18.sp
+                    )
+                } else {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "برای دیدن جزئیات هر روز، روی ستونش بزن.",
+                        color = JibColors.TextSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
+
+    // ---------- نمودار دونات دسته‌ها ----------
+    SectionTitle("سهم دسته‌ها از خرج ماه")
+    Spacer(Modifier.height(8.dp))
+    JibCard(modifier = Modifier.fillMaxWidth()) {
+        if (slices.isEmpty() || totalExpense == 0L) {
+            EmptyText("برای نمایش نمودار دسته‌ها، اول این ماه هزینه‌ای ثبت کن.")
+        } else {
+            CategoryDonutChart(slices = slices, total = totalExpense)
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+
+    // ---------- کارت‌های رکورد ----------
+    SectionTitle("رکوردها")
+    Spacer(Modifier.height(8.dp))
+    StatsGrid(
+        listOf(
+            monthlyCountCard(dailyCount, days),
+            monthlyExtremeCard("بیشترین خرج", dailyExpense, days, month, JibColors.Expense),
+            monthlyExtremeCard("بیشترین واریزی", dailyIncome, days, month, JibColors.Income),
+            StatCardData(
+                title = "میانگین خرج روزانه",
+                value = if (totalExpense == 0L) "—" else Persian.moneyT(totalExpense / days.coerceAtLeast(1)),
+                subtitle = "در $days روز ماه",
+                accent = JibColors.Saving
+            )
+        )
+    )
+
+    Spacer(Modifier.height(10.dp))
+    Text(
+        text = "جمع ماه: خرج ${Persian.moneyT(totalExpense)} • واریز ${Persian.moneyT(totalIncome)} • $totalCount تراکنش",
+        color = JibColors.TextSecondary,
+        fontSize = 11.sp,
+        lineHeight = 18.sp
+    )
+}
+
+private fun monthlyCountCard(counts: IntArray, days: Int): StatCardData {
+    val maxCount = counts.maxOrNull() ?: 0
+    if (maxCount <= 0) {
+        return StatCardData("بیشترین تراکنش", "—", "هنوز تراکنشی نیست", JibColors.AccentSoft)
+    }
+    val day = counts.indexOfFirst { it == maxCount } + 1
+    return StatCardData(
+        title = "بیشترین تراکنش",
+        value = "روز $day",
+        subtitle = "$maxCount تراکنش در یک روز",
+        accent = JibColors.AccentSoft
+    )
+}
+
+private fun monthlyExtremeCard(
+    title: String,
+    values: LongArray,
+    days: Int,
+    month: Int,
+    accent: Color
+): StatCardData {
+    val maxValue = values.maxOrNull() ?: 0L
+    if (maxValue <= 0L) {
+        return StatCardData(title, "—", "ثبتی وجود ندارد", accent)
+    }
+    val day = values.indexOfFirst { it == maxValue } + 1
+    return StatCardData(
+        title = title,
+        value = Persian.moneyT(maxValue),
+        subtitle = "روز $day ${JalaliCalendar.monthName(month)}",
+        accent = accent
+    )
+}
+
+// ---------------------------------------------------------------- سالانه
+
+@Composable
+private fun YearlyAnalytics(
+    transactions: List<TransactionEntity>,
+    categories: List<CategoryEntity>,
+    year: Int
+) {
+    val prefix = year.toString().padStart(4, '0') + "-"
+    val yearTx = remember(transactions, year) {
+        transactions.filter { it.dateJalali.startsWith(prefix) }
+    }
+
+    val monthlyExpense = remember(yearTx) {
+        val arr = LongArray(12)
+        yearTx.filter { it.type == TxType.EXPENSE }.forEach { tx ->
+            val m = JalaliDate.fromIso(tx.dateJalali)?.month ?: return@forEach
+            if (m in 1..12) arr[m - 1] += tx.amount
+        }
+        arr
+    }
+    val monthlyIncome = remember(yearTx) {
+        val arr = LongArray(12)
+        yearTx.filter { it.type == TxType.INCOME }.forEach { tx ->
+            val m = JalaliDate.fromIso(tx.dateJalali)?.month ?: return@forEach
+            if (m in 1..12) arr[m - 1] += tx.amount
+        }
+        arr
+    }
+    val monthlyCount = remember(yearTx) {
+        val arr = IntArray(12)
+        yearTx.forEach { tx ->
+            val m = JalaliDate.fromIso(tx.dateJalali)?.month ?: return@forEach
+            if (m in 1..12) arr[m - 1] += 1
+        }
+        arr
+    }
+
+    val totalExpense = monthlyExpense.sum()
+    val totalIncome = monthlyIncome.sum()
+    val totalCount = monthlyCount.sum()
+
+    // دسته‌های سال (برای دونات سالانه)
+    val slices = remember(yearTx, categories) {
+        val catMap = categories.associateBy { it.id }
+        val grouped = yearTx.filter { it.type == TxType.EXPENSE }.groupBy { it.categoryId ?: 0L }
+        val total = grouped.values.sumOf { list -> list.sumOf { it.amount } }.coerceAtLeast(1L)
+        grouped.entries
+            .map { (catId, list) ->
+                val cat = catMap[catId]
+                val amount = list.sumOf { it.amount }
+                Triple(cat?.name ?: "بدون دسته", cat?.icon ?: "📩", amount) to (amount.toFloat() / total)
+            }
+            .sortedByDescending { it.first.third }
+            .mapIndexed { index, (info, fraction) ->
+                CategorySlice(
+                    label = info.first,
+                    icon = info.second,
+                    total = info.third,
+                    fraction = fraction,
+                    color = JibColors.ChartPalette[index % JibColors.ChartPalette.size]
+                )
+            }
+    }
+
+    var selectedMonth by remember(year) { mutableStateOf<Int?>(null) }
+
+    // ---------- نمودار ستونی گروهی ۱۲ ماه ----------
+    JibCard(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "درآمد و خرج 12 ماه سال $year",
+                    color = JibColors.TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                LegendDot(color = JibColors.Income, label = "درآمد")
+                Spacer(Modifier.width(10.dp))
+                LegendDot(color = JibColors.Expense, label = "خرج")
+            }
+            Spacer(Modifier.height(8.dp))
+            if (totalExpense == 0L && totalIncome == 0L) {
+                EmptyText("در این سال هنوز تراکنشی ثبت نشده.")
+            } else {
+                YearlyGroupedBarChart(
+                    income = monthlyIncome.toList(),
+                    expense = monthlyExpense.toList(),
+                    selectedIndex = selectedMonth,
+                    onSelect = { selectedMonth = it }
+                )
+                val m = selectedMonth
+                if (m != null && m in 0 until 12) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "${JalaliCalendar.monthName(m + 1)}: درآمد ${Persian.moneyT(monthlyIncome[m])} • " +
+                            "خرج ${Persian.moneyT(monthlyExpense[m])} • ${monthlyCount[m]} تراکنش",
+                        color = JibColors.AccentSoft,
+                        fontSize = 11.sp,
+                        lineHeight = 18.sp
+                    )
+                } else {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "برای دیدن جزئیات هر ماه، روی ستون‌هایش بزن.",
+                        color = JibColors.TextSecondary,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(14.dp))
+
+    SectionTitle("سهم دسته‌ها از خرج سال")
+    Spacer(Modifier.height(8.dp))
+    JibCard(modifier = Modifier.fillMaxWidth()) {
+        if (slices.isEmpty() || totalExpense == 0L) {
+            EmptyText("برای نمایش نمودار دسته‌ها، اول در این سال هزینه‌ای ثبت کن.")
+        } else {
+            CategoryDonutChart(slices = slices, total = totalExpense)
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+
+    SectionTitle("رکوردها")
+    Spacer(Modifier.height(8.dp))
+    StatsGrid(
+        listOf(
+            yearlyCountCard(monthlyCount),
+            yearlyExtremeCard("بیشترین خرج", monthlyExpense, JibColors.Expense),
+            yearlyExtremeCard("بیشترین واریزی", monthlyIncome, JibColors.Income),
+            StatCardData(
+                title = "میانگین خرج ماهانه",
+                value = if (totalExpense == 0L) "—" else Persian.moneyT(totalExpense / 12),
+                subtitle = "در 12 ماه سال",
+                accent = JibColors.Saving
+            )
+        )
+    )
+
+    Spacer(Modifier.height(10.dp))
+    Text(
+        text = "جمع سال: خرج ${Persian.moneyT(totalExpense)} • درآمد ${Persian.moneyT(totalIncome)} • $totalCount تراکنش",
+        color = JibColors.TextSecondary,
+        fontSize = 11.sp,
+        lineHeight = 18.sp
+    )
+}
+
+private fun yearlyCountCard(counts: IntArray): StatCardData {
+    val maxCount = counts.maxOrNull() ?: 0
+    if (maxCount <= 0) {
+        return StatCardData("بیشترین تراکنش", "—", "هنوز تراکنشی نیست", JibColors.AccentSoft)
+    }
+    val month = counts.indexOfFirst { it == maxCount }
+    return StatCardData(
+        title = "بیشترین تراکنش",
+        value = "ماه ${JalaliCalendar.monthName(month + 1)}",
+        subtitle = "$maxCount تراکنش در یک ماه",
+        accent = JibColors.AccentSoft
+    )
+}
+
+private fun yearlyExtremeCard(title: String, values: LongArray, accent: Color): StatCardData {
+    val maxValue = values.maxOrNull() ?: 0L
+    if (maxValue <= 0L) {
+        return StatCardData(title, "—", "ثبتی وجود ندارد", accent)
+    }
+    val month = values.indexOfFirst { it == maxValue }
+    return StatCardData(
+        title = title,
+        value = Persian.moneyT(maxValue),
+        subtitle = "ماه ${JalaliCalendar.monthName(month + 1)}",
+        accent = accent
+    )
+}
+
+// ---------------------------------------------------------------- کامپوننت‌های نمودار
+
+@Composable
+private fun LegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(4.dp))
+        Text(label, color = JibColors.TextSecondary, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun StatsGrid(cards: List<StatCardData>, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        cards.chunked(2).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowItems.forEach { card ->
+                    StatCard(card = card, modifier = Modifier.weight(1f))
+                }
+                repeat(2 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCard(card: StatCardData, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(JibColors.Surface)
+            .border(1.dp, JibColors.Hairline, RoundedCornerShape(18.dp))
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(7.dp).clip(CircleShape).background(card.accent))
+            Spacer(Modifier.width(6.dp))
+            Text(card.title, color = JibColors.TextSecondary, fontSize = 11.sp, maxLines = 1)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = card.value,
+            color = card.accent,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = card.subtitle,
+            color = JibColors.TextSecondary,
+            fontSize = 10.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@OptIn(ExperimentalTextApi::class)
+@Composable
+private fun DailyBarChart(
+    expense: List<Long>,
+    income: List<Long>,
+    selectedIndex: Int?,
+    onSelect: (Int?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val days = expense.size
+    if (days <= 0) return
+    val maxValue = maxOf(expense.maxOrNull() ?: 0L, income.maxOrNull() ?: 0L, 1L)
+    val progress = remember(expense, income) { Animatable(0f) }
+    LaunchedEffect(expense, income) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, animationSpec = tween(700))
+    }
+    val textMeasurer = rememberTextMeasurer()
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(170.dp)
+            .pointerInput(days) {
+                detectTapGestures { pos ->
+                    if (size.width <= 0) return@detectTapGestures
+                    val slot = (pos.x / size.width * days).toInt().coerceIn(0, days - 1)
+                    val dayIndex = days - 1 - slot
+                    onSelect(if (dayIndex == selectedIndex) null else dayIndex)
+                }
+            }
+    ) {
+        val labelBand = 18.dp.toPx()
+        val bottom = size.height - labelBand
+        val slot = size.width / days
+        val gap = if (days > 22) 1.dp.toPx() else 2.dp.toPx()
+        val barWidth = ((slot - gap * 3f) / 2f).coerceAtLeast(1.5f)
+
+        drawLine(
+            color = JibColors.Hairline,
+            start = Offset(0f, bottom),
+            end = Offset(size.width, bottom),
+            strokeWidth = 1.dp.toPx()
+        )
+
+        for (i in 0 until days) {
+            val slotIndex = days - 1 - i
+            val slotLeft = slotIndex * slot
+
+            if (selectedIndex == i) {
+                drawRoundRect(
+                    color = JibColors.Accent.copy(alpha = 0.12f),
+                    topLeft = Offset(slotLeft + 0.5.dp.toPx(), 0f),
+                    size = Size(slot - 1.dp.toPx(), bottom),
+                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                )
+            }
+
+            val exp = expense[i]
+            val inc = income[i]
+            // چیدمان راست‌به‌چپ: ستون واریز سمت راست و ستون خرج سمت چپ
+            val incLeft = slotLeft + gap
+            val expLeft = slotLeft + gap * 2f + barWidth
+
+            val expHeight = if (exp == 0L) 1.5.dp.toPx()
+            else (bottom * (exp.toFloat() / maxValue) * progress.value).coerceAtLeast(2.dp.toPx())
+            val incHeight = if (inc == 0L) 1.5.dp.toPx()
+            else (bottom * (inc.toFloat() / maxValue) * progress.value).coerceAtLeast(2.dp.toPx())
+
+            val expColor = when {
+                exp == 0L -> JibColors.SurfaceHi
+                selectedIndex == i -> Color(0xFFFFA6B8)
+                else -> JibColors.Expense
+            }
+            val incColor = when {
+                inc == 0L -> JibColors.SurfaceHi
+                selectedIndex == i -> Color(0xFF95E3B8)
+                else -> JibColors.Income
+            }
+
+            drawRoundRect(
+                color = incColor,
+                topLeft = Offset(incLeft, bottom - incHeight),
+                size = Size(barWidth, incHeight),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+            )
+            drawRoundRect(
+                color = expColor,
+                topLeft = Offset(expLeft, bottom - expHeight),
+                size = Size(barWidth, expHeight),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+            )
+        }
+
+        // برچسب روزها
+        val step = when {
+            days > 28 -> 5
+            days > 20 -> 4
+            else -> 3
+        }
+        for (i in 0 until days) {
+            val day = i + 1
+            if (day == 1 || day == days || day % step == 0) {
+                val slotIndex = days - 1 - i
+                val layout = textMeasurer.measure(
+                    text = day.toString(),
+                    style = TextStyle(
+                        color = if (selectedIndex == i) JibColors.AccentSoft else JibColors.TextSecondary,
+                        fontSize = 9.sp,
+                        fontWeight = if (selectedIndex == i) FontWeight.Bold else FontWeight.Normal
+                    )
+                )
+                val cx = slotIndex * slot + slot / 2f
+                drawText(
+                    textLayoutResult = layout,
+                    topLeft = Offset(cx - layout.size.width / 2f, bottom + 3.dp.toPx())
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTextApi::class)
+@Composable
+private fun YearlyGroupedBarChart(
+    income: List<Long>,
+    expense: List<Long>,
+    selectedIndex: Int?,
+    onSelect: (Int?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val months = 12
+    val maxValue = maxOf(income.maxOrNull() ?: 0L, expense.maxOrNull() ?: 0L, 1L)
+    val progress = remember(income, expense) { Animatable(0f) }
+    LaunchedEffect(income, expense) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, animationSpec = tween(700))
+    }
+    val textMeasurer = rememberTextMeasurer()
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(190.dp)
+            .pointerInput(Unit) {
+                detectTapGestures { pos ->
+                    if (size.width <= 0) return@detectTapGestures
+                    val slot = (pos.x / size.width * months).toInt().coerceIn(0, months - 1)
+                    val monthIndex = months - 1 - slot
+                    onSelect(if (monthIndex == selectedIndex) null else monthIndex)
+                }
+            }
+    ) {
+        val labelBand = 18.dp.toPx()
+        val bottom = size.height - labelBand
+        val slot = size.width / months
+        val gap = 1.5.dp.toPx()
+        val barWidth = ((slot - gap * 3f) / 2f).coerceAtLeast(1.5f)
+
+        drawLine(
+            color = JibColors.Hairline,
+            start = Offset(0f, bottom),
+            end = Offset(size.width, bottom),
+            strokeWidth = 1.dp.toPx()
+        )
+
+        for (i in 0 until months) {
+            val slotIndex = months - 1 - i
+            val slotLeft = slotIndex * slot
+
+            if (selectedIndex == i) {
+                drawRoundRect(
+                    color = JibColors.Accent.copy(alpha = 0.12f),
+                    topLeft = Offset(slotLeft + 0.5.dp.toPx(), 0f),
+                    size = Size(slot - 1.dp.toPx(), bottom),
+                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                )
+            }
+
+            val inc = income.getOrElse(i) { 0L }
+            val exp = expense.getOrElse(i) { 0L }
+
+            val incLeft = slotLeft + gap
+            val expLeft = slotLeft + gap * 2f + barWidth
+
+            val incHeight = if (inc == 0L) 1.5.dp.toPx()
+            else (bottom * (inc.toFloat() / maxValue) * progress.value).coerceAtLeast(2.dp.toPx())
+            val expHeight = if (exp == 0L) 1.5.dp.toPx()
+            else (bottom * (exp.toFloat() / maxValue) * progress.value).coerceAtLeast(2.dp.toPx())
+
+            val incColor = when {
+                inc == 0L -> JibColors.SurfaceHi
+                selectedIndex == i -> Color(0xFF95E3B8)
+                else -> JibColors.Income
+            }
+            val expColor = when {
+                exp == 0L -> JibColors.SurfaceHi
+                selectedIndex == i -> Color(0xFFFFA6B8)
+                else -> JibColors.Expense
+            }
+
+            drawRoundRect(
+                color = incColor,
+                topLeft = Offset(incLeft, bottom - incHeight),
+                size = Size(barWidth, incHeight),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+            )
+            drawRoundRect(
+                color = expColor,
+                topLeft = Offset(expLeft, bottom - expHeight),
+                size = Size(barWidth, expHeight),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+            )
+
+            val layout = textMeasurer.measure(
+                text = (i + 1).toString(),
+                style = TextStyle(
+                    color = if (selectedIndex == i) JibColors.AccentSoft else JibColors.TextSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = if (selectedIndex == i) FontWeight.Bold else FontWeight.Normal
+                )
+            )
+            val cx = slotLeft + slot / 2f
+            drawText(
+                textLayoutResult = layout,
+                topLeft = Offset(cx - layout.size.width / 2f, bottom + 3.dp.toPx())
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryDonutChart(
+    slices: List<CategorySlice>,
+    total: Long,
+    modifier: Modifier = Modifier
+) {
+    var selected by remember(slices) { mutableStateOf<Int?>(null) }
+    val progress = remember(slices) { Animatable(0f) }
+    LaunchedEffect(slices) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, animationSpec = tween(750))
+    }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(150.dp), contentAlignment = Alignment.Center) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(slices) {
+                        detectTapGestures { pos ->
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            val dx = pos.x - cx
+                            val dy = pos.y - cy
+                            val radius = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                            val outer = size.width / 2f
+                            if (radius in (outer * 0.48f)..outer) {
+                                var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+                                var rel = angle + 90f
+                                if (rel < 0f) rel += 360f
+                                if (rel >= 360f) rel -= 360f
+                                var acc = 0f
+                                var found: Int? = null
+                                slices.forEachIndexed { i, slice ->
+                                    val sweep = slice.fraction * 360f
+                                    if (found == null && rel >= acc && rel < acc + sweep) found = i
+                                    acc += sweep
+                                }
+                                if (found != null) {
+                                    selected = if (selected == found) null else found
+                                }
+                            } else {
+                                selected = null
+                            }
+                        }
+                    }
+            ) {
+                val stroke = 24.dp.toPx()
+                if (slices.isEmpty() || total <= 0L) {
+                    drawArc(
+                        color = JibColors.SurfaceHi,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = Offset(stroke / 2f, stroke / 2f),
+                        size = Size(size.width - stroke, size.height - stroke),
+                        style = Stroke(stroke)
+                    )
+                } else {
+                    var start = -90f
+                    slices.forEachIndexed { i, slice ->
+                        val fullSweep = slice.fraction * 360f
+                        val animatedSweep = fullSweep * progress.value
+                        val isSelected = selected == i
+                        val sw = if (isSelected) stroke + 6.dp.toPx() else stroke
+                        val inset = sw / 2f
+                        drawArc(
+                            color = when {
+                                selected == null || isSelected -> slice.color
+                                else -> slice.color.copy(alpha = 0.30f)
+                            },
+                            startAngle = start,
+                            sweepAngle = (animatedSweep - 1.5f).coerceAtLeast(0f),
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = Size(size.width - sw, size.height - sw),
+                            style = Stroke(width = sw, cap = StrokeCap.Butt)
+                        )
+                        start += animatedSweep
+                    }
+                }
+            }
+            val selSlice = selected?.let { slices.getOrNull(it) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 28.dp)) {
+                Text(
+                    text = if (selSlice != null) Persian.percent(selSlice.fraction) else Persian.money(total),
+                    color = JibColors.TextPrimary,
+                    fontSize = if (selSlice != null) 18.sp else 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                Text(
+                    text = selSlice?.label ?: "جمع",
+                    color = JibColors.TextSecondary,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Spacer(Modifier.width(12.dp))
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            slices.forEachIndexed { i, slice ->
+                val active = selected == i
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (active) slice.color.copy(alpha = 0.16f) else Color.Transparent)
+                        .clickable { selected = if (active) null else i }
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(slice.color))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "${slice.icon} ${slice.label}",
+                        color = JibColors.TextPrimary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = Persian.percent(slice.fraction),
+                        color = slice.color,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}

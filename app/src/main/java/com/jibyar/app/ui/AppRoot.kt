@@ -5,17 +5,24 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -29,7 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -49,9 +58,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.jibyar.app.R
 import com.jibyar.app.data.Prefs
 import com.jibyar.app.ui.screens.TransactionDetailSheet
 import com.jibyar.app.ui.screens.AddTransactionScreen
+import com.jibyar.app.ui.screens.AnalyticsScreen
 import com.jibyar.app.ui.screens.BackupScreen
 import com.jibyar.app.ui.screens.BudgetGoalsScreen
 import com.jibyar.app.ui.screens.DebtsScreen
@@ -205,6 +216,10 @@ fun AppRoot(
                     MoreScreen(onNavigate = { route -> navController.navigate(route) })
                 }
 
+                composable("charts") {
+                    AnalyticsScreen(vm = vm, onBack = { navController.popBackStack() })
+                }
+
                 composable("sms_blocks") {
                     SmsBlocksScreen(
                         vm = vm,
@@ -274,34 +289,72 @@ fun AppRoot(
 
 @Composable
 private fun JibBottomBar(currentRoute: String, onSelect: (String) -> Unit) {
-    Surface(color = JibColors.Surface, modifier = Modifier.fillMaxWidth()) {
+    data class Tab(val route: String, val label: String, val iconRes: Int)
+
+    val tabs = listOf(
+        Tab("home", "خانه", R.drawable.ic_nav_home),
+        Tab("add", "+ ثبت", R.drawable.ic_nav_add),
+        Tab("reports", "گزارش", R.drawable.ic_nav_chart),
+        Tab("more", "بیشتر", R.drawable.ic_nav_more)
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .shadow(
+                    elevation = 18.dp,
+                    shape = RoundedCornerShape(26.dp),
+                    ambientColor = JibColors.HeroGlow.copy(alpha = 0.30f),
+                    spotColor = JibColors.HeroGlow.copy(alpha = 0.30f)
+                )
+                .clip(RoundedCornerShape(26.dp))
+                .background(JibColors.Surface)
+                .border(1.dp, JibColors.Hairline, RoundedCornerShape(26.dp))
+                .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val tabs = listOf(
-                "home" to "خانه",
-                "add" to "+ ثبت",
-                "reports" to "گزارش",
-                "more" to "بیشتر"
-            )
-            tabs.forEach { (route, label) ->
-                val selected = currentRoute == route
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = label,
-                        color = if (selected) Color.White else JibColors.TextSecondary,
-                        fontSize = 13.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(if (selected) JibColors.Accent else Color.Transparent)
-                            .clickable { onSelect(route) }
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
+            tabs.forEach { tab ->
+                val selected = currentRoute == tab.route
+                val pillColor by animateColorAsState(
+                    targetValue = if (selected) JibColors.Accent else Color.Transparent,
+                    animationSpec = tween(260),
+                    label = "tabPill"
+                )
+                val contentColor by animateColorAsState(
+                    targetValue = if (selected) Color.White else JibColors.TextSecondary,
+                    animationSpec = tween(260),
+                    label = "tabContent"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(pillColor)
+                        .clickable { onSelect(tab.route) }
+                        .padding(vertical = 7.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            painter = painterResource(id = tab.iconRes),
+                            contentDescription = tab.label,
+                            tint = contentColor,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = tab.label,
+                            color = contentColor,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                        )
+                    }
                 }
             }
         }

@@ -44,6 +44,7 @@ import com.jibyar.app.data.TransactionEntity
 import com.jibyar.app.data.TxType
 import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.CategoryCircle
+import com.jibyar.app.ui.components.CategoryManagerSheet
 import com.jibyar.app.ui.components.EmojiGrid
 import com.jibyar.app.ui.components.JalaliDateRow
 import com.jibyar.app.ui.components.JibHeader
@@ -79,6 +80,7 @@ fun AddTransactionScreen(
     var showEmoji by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var showManageCategories by remember { mutableStateOf(false) }
 
     val original = remember(txId, transactions) { transactions.firstOrNull { it.id == txId } }
 
@@ -238,7 +240,23 @@ fun AddTransactionScreen(
 
         Spacer(Modifier.height(18.dp))
 
-        SectionTitle(text = "کدوم دسته؟")
+        SectionTitle(
+            text = "کدوم دسته؟",
+            trailing = {
+                Text(
+                    text = "مدیریت دسته‌ها",
+                    color = JibColors.AccentSoft,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(JibColors.Surface)
+                        .border(1.dp, JibColors.Hairline, RoundedCornerShape(50))
+                        .clickable { showManageCategories = true }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        )
         Spacer(Modifier.height(12.dp))
 
         if (categories.isNotEmpty()) {
@@ -353,5 +371,9 @@ fun AddTransactionScreen(
         )
 
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (showManageCategories) {
+        CategoryManagerSheet(vm = vm, onDismiss = { showManageCategories = false })
     }
 }

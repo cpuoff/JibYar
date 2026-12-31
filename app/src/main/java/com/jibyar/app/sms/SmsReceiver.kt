@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 
 /**
  * شنونده‌ی لحظه‌ای پیامک: با رسیدن پیامک بانکی، بلوک‌های فعال را بررسی می‌کند،
- * تراکنش را در دیتابیس ذخیره می‌کند و اعلان با دسترسی مستقیم به دسته‌بندی می‌فرستد.
+ * تراکنش را در دیتابیس ذخیره می‌کند و اعلان تعاملی با دسترسی مستقیم به دسته‌بندی می‌فرستد.
  */
 class SmsReceiver : BroadcastReceiver() {
 
@@ -37,16 +37,15 @@ class SmsReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // کانال اعلان روی اندروید ۸+ باید قبل از notify ساخته شده باشد (اهمیت HIGH)
+                Notifications.createChannels(appContext)
                 val dao = AppDatabase.getInstance(appContext).dao()
                 val result = SmsProcessor.process(dao, address, body, timestamp)
-                if (result != null) {
-                    val title = if (result.isWithdrawal) {
-                        "برداشت جدید از ${result.block.name}"
-                    } else {
-                        "واریز جدید به ${result.block.name}"
-                    }
+                if (result != null && result.block.autoAskCategory) {
+                    val kind = if (result.isWithdrawal) "برداشت" else "واریز"
+                    val title = "تراکنش جدید پیدا شد! (${result.block.name})"
                     val balancePart = result.balanceToman?.let { " • مانده: ${Persian.moneyT(it)}" } ?: ""
-                    val text = "${Persian.moneyT(result.amountToman)}$balancePart — برای دسته‌بندی ضربه بزنید"
+                    val text = "$kind ${Persian.moneyT(result.amountToman)}$balancePart — بیا بگو برای چی بوده"
                     Notifications.notifyNewSms(appContext, result.txId, title, text)
                 }
             } catch (e: Exception) {

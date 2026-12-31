@@ -71,14 +71,14 @@ fun LockScreen(onBack: () -> Unit) {
         JibCard(modifier = Modifier.fillMaxWidth()) {
             Column {
                 Text(
-                    text = if (enabled) "🔒 قفل ۴ رقمی فعال است" else "🔓 قفل غیرفعال است",
+                    text = if (enabled) "🔒 قفل 4 رقمی فعال است" else "🔓 قفل غیرفعال است",
                     color = JibColors.TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "با فعال‌کردن قفل، هر بار که برنامه را باز کنی باید رمز ۴ رقمی را وارد کنی. " +
+                    text = "با فعال‌کردن قفل، هر بار که برنامه را باز کنی باید رمز 4 رقمی را وارد کنی. " +
                         "رمز فقط به‌صورت هش‌شده روی همین گوشی ذخیره می‌شود و قابل بازیابی نیست؛ " +
                         "اگر فراموشش کردی، پاک‌کردن داده‌های برنامه آن را برمی‌دارد (داده‌ها هم پاک می‌شوند، پس اول پشتیبان بگیر).",
                     color = JibColors.TextSecondary,
@@ -92,7 +92,7 @@ fun LockScreen(onBack: () -> Unit) {
 
         if (!enabled) {
             PillButton(
-                text = "تعیین رمز ۴ رقمی",
+                text = "تعیین رمز 4 رقمی",
                 onClick = { showSetDialog = true },
                 modifier = Modifier.fillMaxWidth(),
                 height = 48.dp,
@@ -130,7 +130,7 @@ fun LockScreen(onBack: () -> Unit) {
 
     if (showSetDialog) {
         PinSetDialog(
-            title = "تعیین رمز ۴ رقمی",
+            title = "تعیین رمز 4 رقمی",
             onDismiss = { showSetDialog = false },
             onSave = { pin ->
                 prefs.setPin(pin)
@@ -155,7 +155,7 @@ fun LockScreen(onBack: () -> Unit) {
 
     if (showChangeSet) {
         PinSetDialog(
-            title = "رمز جدید ۴ رقمی",
+            title = "رمز جدید 4 رقمی",
             onDismiss = { showChangeSet = false },
             onSave = { pin ->
                 prefs.setPin(pin)
@@ -195,7 +195,7 @@ private fun PinSetDialog(title: String, onDismiss: () -> Unit, onSave: (String) 
                 JibTextField(
                     value = pin,
                     onValueChange = { input -> pin = Persian.toEn(input).filter { it.isDigit() }.take(4) },
-                    placeholder = "رمز ۴ رقمی",
+                    placeholder = "رمز 4 رقمی",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     textStyle = androidx.compose.ui.text.TextStyle(color = JibColors.TextPrimary, fontSize = 18.sp, letterSpacing = 8.sp),
                     modifier = Modifier.fillMaxWidth()
@@ -218,7 +218,7 @@ private fun PinSetDialog(title: String, onDismiss: () -> Unit, onSave: (String) 
         confirmButton = {
             TextButton(onClick = {
                 when {
-                    pin.length != 4 -> error = "رمز باید ۴ رقم باشد."
+                    pin.length != 4 -> error = "رمز باید 4 رقم باشد."
                     pin != confirm -> error = "دو رمز یکسان نیستند."
                     else -> onSave(pin)
                 }
@@ -301,9 +301,9 @@ fun LockGate(prefs: Prefs, onUnlock: () -> Unit) {
     ) {
         PocketBadge(size = 64.dp)
         Spacer(Modifier.height(12.dp))
-        Text("جیب‌یار", color = JibColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("JibYar", color = JibColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
-        Text("رمز ۴ رقمی را وارد کن", color = JibColors.TextSecondary, fontSize = 13.sp)
+        Text("رمز 4 رقمی را وارد کن", color = JibColors.TextSecondary, fontSize = 13.sp)
 
         Spacer(Modifier.height(22.dp))
 

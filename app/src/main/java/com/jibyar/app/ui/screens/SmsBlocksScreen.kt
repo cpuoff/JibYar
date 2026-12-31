@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,18 +31,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.jibyar.app.core.Persian
+import com.jibyar.app.data.SmsBlockEntity
 import com.jibyar.app.sms.CurrencyUnit
 import com.jibyar.app.ui.MainViewModel
+import com.jibyar.app.ui.components.BadgeChip
 import com.jibyar.app.ui.components.CircleIcon
 import com.jibyar.app.ui.components.EmptyText
 import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibHeader
 import com.jibyar.app.ui.components.PillButton
+import com.jibyar.app.ui.components.ProgressBar
 import com.jibyar.app.ui.theme.JibColors
 import com.jibyar.app.work.Notifications
 
@@ -64,20 +69,40 @@ fun SmsBlocksScreen(
     val canNotify = remember(permissionTick) { Notifications.canPostNotifications(context) }
 
     var scanning by remember { mutableStateOf(false) }
-    var scanMessage by remember { mutableStateOf<String?>(null) }
+    var scanningBlockId by remember { mutableStateOf<Long?>(null) }
+    var importProgress by remember { mutableStateOf(0f) }
+    var resultMessage by remember { mutableStateOf<String?>(null) }
+    var resultIsWarning by remember { mutableStateOf(false) }
     var pendingScan by remember { mutableStateOf(false) }
+    var pendingBlock by remember { mutableStateOf<SmsBlockEntity?>(null) }
 
     val startScan: () -> Unit = {
-        if (!scanning) {
+        if (!scanning && scanningBlockId == null) {
             scanning = true
-            scanMessage = null
-            vm.scanInbox { count ->
+            resultMessage = null
+            resultIsWarning = false
+            vm.scanRecentInbox { result ->
                 scanning = false
-                scanMessage = if (count > 0) {
-                    "${Persian.toFa(count.toString())} تراکنش جدید از پیامک‌ها پیدا و ثبت شد ✓"
-                } else {
-                    "پیامک بانکی جدیدی پیدا نشد."
-                }
+                resultMessage = result.summaryFa()
+                resultIsWarning = result.addedNew == 0
+            }
+        }
+    }
+
+    val startBlockImport: (SmsBlockEntity) -> Unit = { block ->
+        if (!scanning && scanningBlockId == null) {
+            scanningBlockId = block.id
+            importProgress = 0f
+            resultMessage = null
+            resultIsWarning = false
+            vm.importBlockHistory(
+                block = block,
+                onProgress = { importProgress = it }
+            ) { result ->
+                scanningBlockId = null
+                importProgress = 0f
+                resultMessage = "«${block.name}»: ${result.summaryFa()}"
+                resultIsWarning = result.addedNew == 0
             }
         }
     }
@@ -87,9 +112,19 @@ fun SmsBlocksScreen(
     ) {
         permissionTick++
         val grantedNow = hasSmsPermissions(context)
-        if (grantedNow && pendingScan) {
+        if (grantedNow) {
+            if (pendingScan) {
+                pendingScan = false
+                startScan()
+            }
+            val block = pendingBlock
+            pendingBlock = null
+            if (block != null) startBlockImport(block)
+        } else {
             pendingScan = false
-            startScan()
+            pendingBlock = null
+            resultMessage = "اجازه‌ی خواندن پیامک داده نشد؛ بدون آن امکان خواندن صندوق پیامک نیست."
+            resultIsWarning = true
         }
     }
 
@@ -97,6 +132,17 @@ fun SmsBlocksScreen(
         ActivityResultContracts.RequestPermission()
     ) {
         permissionTick++
+    }
+
+    val requestSmsThen: (SmsBlockEntity?) -> Unit = { block ->
+        if (hasSmsPermission) {
+            if (block == null) startScan() else startBlockImport(block)
+        } else {
+            if (block == null) pendingScan = true else pendingBlock = block
+            smsPermissionLauncher.launch(
+                arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
+            )
+        }
     }
 
     Column(
@@ -110,8 +156,8 @@ fun SmsBlocksScreen(
         Spacer(Modifier.height(8.dp))
 
         Text(
-            text = "هر بانک یک بلوک دارد: شماره‌ی فرستنده + یک نمونه پیامک واریز و برداشت. " +
-                "جیب‌یار با الگویی که خودش از نمونه می‌سازد، پیامک‌های بعدی را می‌شناسد و تراکنش را خودکار ثبت می‌کند.",
+            text = "هر بانک یک بلوک دارد: نام یا شماره‌ی فرستنده (عددی مثل 99999 یا حروفی مثل Bank Mellat) + یک نمونه پیامک واریز و برداشت. " +
+                "JibYar با الگویی که خودش از نمونه می‌سازد، پیامک‌های بعدی را می‌شناسد و تراکنش را خودکار ثبت می‌کند.",
             color = JibColors.TextSecondary,
             fontSize = 12.sp,
             lineHeight = 20.sp
@@ -150,7 +196,6 @@ fun SmsBlocksScreen(
                                 )
                             )
                         },
-                        background = JibColors.Accent,
                         height = 42.dp,
                         fontSize = 13,
                         modifier = Modifier.fillMaxWidth()
@@ -175,7 +220,7 @@ fun SmsBlocksScreen(
                         onClick = { notifyPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                         background = JibColors.SurfaceHi,
                         contentColor = JibColors.TextPrimary,
-                        borderColor = JibColors.Ring,
+                        borderColor = JibColors.Hairline,
                         height = 36.dp,
                         fontSize = 11,
                         bold = false
@@ -199,20 +244,12 @@ fun SmsBlocksScreen(
             )
             PillButton(
                 text = "اسکن پیامک‌های اخیر",
-                onClick = {
-                    if (hasSmsPermission) {
-                        startScan()
-                    } else {
-                        pendingScan = true
-                        smsPermissionLauncher.launch(
-                            arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
-                        )
-                    }
-                },
+                onClick = { requestSmsThen(null) },
+                enabled = !scanning && scanningBlockId == null,
                 modifier = Modifier.weight(1f),
                 background = JibColors.SurfaceHi,
                 contentColor = JibColors.TextPrimary,
-                borderColor = JibColors.Ring,
+                borderColor = JibColors.Hairline,
                 height = 46.dp,
                 fontSize = 13,
                 bold = false
@@ -221,12 +258,21 @@ fun SmsBlocksScreen(
 
         if (scanning) {
             Spacer(Modifier.height(10.dp))
-            Text("در حال اسکن ۶۰ روز اخیر صندوق پیامک…", color = JibColors.Saving, fontSize = 12.sp)
+            Text("در حال اسکن 90 روز اخیر صندوق پیامک…", color = JibColors.Saving, fontSize = 12.sp)
         }
-        if (scanMessage != null) {
+
+        if (resultMessage != null) {
             Spacer(Modifier.height(10.dp))
-            JibCard(modifier = Modifier.fillMaxWidth()) {
-                Text(scanMessage ?: "", color = JibColors.TextPrimary, fontSize = 12.sp)
+            JibCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = if (resultIsWarning) JibColors.Saving.copy(alpha = 0.5f) else JibColors.Income.copy(alpha = 0.5f)
+            ) {
+                Text(
+                    text = resultMessage ?: "",
+                    color = JibColors.TextPrimary,
+                    fontSize = 12.sp,
+                    lineHeight = 20.sp
+                )
             }
         }
 
@@ -235,69 +281,151 @@ fun SmsBlocksScreen(
         if (blocks.isEmpty()) {
             EmptyText("هنوز بلوکی نساخته‌ای. با «افزودن بلوک» اولین بانک را اضافه کن.")
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 blocks.forEach { block ->
-                    val unit = CurrencyUnit.fromName(block.unit)
-                    JibCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        borderColor = if (block.enabled) JibColors.Ring else JibColors.Divider,
-                        onClick = { onEditBlock(block.id) }
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircleIcon(
-                                icon = if (block.enabled) "✉️" else "📭",
-                                size = 44.dp,
-                                iconSize = 20
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = block.name.ifBlank { "بدون نام" },
-                                    color = JibColors.TextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = (if (block.senders.isEmpty()) "بدون شماره" else block.senders.joinToString("، ")) +
-                                        " • " + unit.label +
-                                        (if (block.autoAskCategory) " • اعلان دسته‌بندی" else ""),
-                                    color = JibColors.TextSecondary,
-                                    fontSize = 11.sp,
-                                    maxLines = 1
-                                )
-                                val patternState = listOfNotNull(
-                                    "واریز ✓".takeIf { block.depositRegex.isNotBlank() },
-                                    "برداشت ✓".takeIf { block.withdrawalRegex.isNotBlank() }
-                                )
-                                if (patternState.isNotEmpty()) {
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = patternState.joinToString(" • "),
-                                        color = JibColors.Income,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            Switch(
-                                checked = block.enabled,
-                                onCheckedChange = { vm.setBlockEnabled(block, it) },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
-                                    checkedTrackColor = JibColors.Accent,
-                                    uncheckedThumbColor = JibColors.TextSecondary,
-                                    uncheckedTrackColor = JibColors.SurfaceHi,
-                                    uncheckedBorderColor = JibColors.Ring
-                                )
-                            )
-                        }
-                    }
+                    SmsBlockCard(
+                        block = block,
+                        isImporting = scanningBlockId == block.id,
+                        importProgress = importProgress,
+                        busy = scanning || (scanningBlockId != null && scanningBlockId != block.id),
+                        onToggle = { vm.setBlockEnabled(block, it) },
+                        onEdit = { onEditBlock(block.id) },
+                        onImport = { requestSmsThen(block) }
+                    )
                 }
             }
         }
 
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SmsBlockCard(
+    block: SmsBlockEntity,
+    isImporting: Boolean,
+    importProgress: Float,
+    busy: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onEdit: () -> Unit,
+    onImport: () -> Unit
+) {
+    val unit = CurrencyUnit.fromName(block.unit)
+    JibCard(
+        modifier = Modifier.fillMaxWidth(),
+        color = JibColors.Surface,
+        borderColor = if (block.enabled) JibColors.Accent.copy(alpha = 0.45f) else JibColors.Hairline,
+        onClick = onEdit
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircleIcon(
+                    icon = if (block.enabled) "✉️" else "📭",
+                    size = 44.dp,
+                    iconSize = 20
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = block.name.ifBlank { "بدون نام" },
+                            color = JibColors.TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        BadgeChip(
+                            text = unit.label,
+                            color = if (unit == CurrencyUnit.RIAL) JibColors.Saving else JibColors.Income
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    if (block.senders.isEmpty()) {
+                        Text("بدون فرستنده", color = JibColors.Expense, fontSize = 11.sp)
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            block.senders.forEach { sender ->
+                                BadgeChip(text = sender, color = JibColors.AccentSoft)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    val patterns = listOfNotNull(
+                        "واریز ✓".takeIf { block.depositRegex.isNotBlank() },
+                        "برداشت ✓".takeIf { block.withdrawalRegex.isNotBlank() }
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (patterns.isNotEmpty()) {
+                            BadgeChip(text = patterns.joinToString(" • "), color = JibColors.Income)
+                        } else {
+                            BadgeChip(text = "الگو ثبت نشده", color = JibColors.Saving)
+                        }
+                        if (block.autoAskCategory) {
+                            Spacer(Modifier.width(5.dp))
+                            BadgeChip(text = "اعلان دسته‌بندی", color = JibColors.TextSecondary)
+                        }
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                Switch(
+                    checked = block.enabled,
+                    onCheckedChange = onToggle,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = JibColors.Accent,
+                        uncheckedThumbColor = JibColors.TextSecondary,
+                        uncheckedTrackColor = JibColors.SurfaceHi,
+                        uncheckedBorderColor = JibColors.Hairline
+                    )
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PillButton(
+                    text = "ویرایش",
+                    onClick = onEdit,
+                    modifier = Modifier.weight(0.9f),
+                    background = JibColors.SurfaceHi,
+                    contentColor = JibColors.TextPrimary,
+                    borderColor = JibColors.Hairline,
+                    height = 42.dp,
+                    fontSize = 12,
+                    bold = false
+                )
+                PillButton(
+                    text = "خواندن همه‌ی پیامک‌های قبلی",
+                    onClick = onImport,
+                    enabled = !busy && !isImporting,
+                    modifier = Modifier.weight(2.1f),
+                    background = JibColors.Accent,
+                    height = 42.dp,
+                    fontSize = 12
+                )
+            }
+
+            if (isImporting) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "در حال خواندن همه‌ی پیامک‌های «${block.name}»… ${(importProgress * 100).toInt()}٪",
+                    color = JibColors.Saving,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                ProgressBar(fraction = importProgress, color = JibColors.Accent, height = 6.dp)
+            }
+        }
     }
 }

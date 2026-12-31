@@ -1,5 +1,8 @@
 package com.jibyar.app.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,6 +67,7 @@ import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibHeader
 import com.jibyar.app.ui.components.JibTextField
 import com.jibyar.app.ui.components.PillButton
+import com.jibyar.app.ui.components.ProgressBar
 import com.jibyar.app.ui.components.SectionTitle
 import com.jibyar.app.ui.theme.JibColors
 
@@ -135,6 +139,43 @@ fun SmsBlockEditorScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+
+    // وضعیت «خواندن همه‌ی پیامک‌های قبلی» این بلوک
+    var importing by remember { mutableStateOf(false) }
+    var importProgress by remember { mutableStateOf(0f) }
+    var importMessage by remember { mutableStateOf<String?>(null) }
+    var importWarning by remember { mutableStateOf(false) }
+
+    val startImport: (SmsBlockEntity) -> Unit = { block ->
+        if (!importing) {
+            importing = true
+            importProgress = 0f
+            importMessage = null
+            importWarning = false
+            vm.importBlockHistory(
+                block = block,
+                onProgress = { importProgress = it }
+            ) { result ->
+                importing = false
+                importProgress = 0f
+                importMessage = result.summaryFa()
+                importWarning = result.addedNew == 0
+            }
+        }
+    }
+
+    val importPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        val granted = hasSmsPermissions(context)
+        val block = existing
+        if (granted && block != null) {
+            startImport(block)
+        } else if (!granted) {
+            importMessage = "اجازه‌ی خواندن پیامک داده نشد؛ بدون آن امکان خواندن صندوق پیامک نیست."
+            importWarning = true
+        }
+    }
 
     LaunchedEffect(blockId, existing) {
         if (blockId > 0L && existing != null && loadedKey != blockId) {
@@ -248,7 +289,7 @@ fun SmsBlockEditorScreen(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = if (unit == CurrencyUnit.RIAL.name) "مبالغ ریالی خودکار بر ۱۰ تقسیم می‌شوند تا تومان شوند."
+            text = if (unit == CurrencyUnit.RIAL.name) "مبالغ ریالی خودکار بر 10 تقسیم می‌شوند تا تومان شوند."
             else "مبالغ همان‌طور که هستند تومان ثبت می‌شوند.",
             color = JibColors.TextSecondary,
             fontSize = 11.sp
@@ -291,8 +332,7 @@ fun SmsBlockEditorScreen(
             JibTextField(
                 value = senderInput,
                 onValueChange = { senderInput = it },
-                placeholder = "شماره فرستنده، مثلاً 99999",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                placeholder = "فرستنده: 99999 یا Bank Mellat",
                 modifier = Modifier.weight(1f)
             )
             PillButton(
@@ -524,6 +564,63 @@ fun SmsBlockEditorScreen(
             height = 52.dp,
             fontSize = 15
         )
+
+        if (blockId > 0L && existing != null) {
+            Spacer(Modifier.height(16.dp))
+            SectionTitle("پیامک‌های قبلی این بلوک")
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "همه‌ی پیامک‌های صندوق ورودی که از فرستنده‌های این بلوک هستند — بدون محدودیت زمانی — " +
+                    "با تاریخ و ساعت واقعی خود پیامک خوانده و ثبت می‌شوند.",
+                color = JibColors.TextSecondary,
+                fontSize = 11.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            PillButton(
+                text = if (importing) "در حال خواندن پیامک‌ها…" else "خواندن همه‌ی پیامک‌های قبلی",
+                onClick = {
+                    if (hasSmsPermissions(context)) {
+                        startImport(existing)
+                    } else {
+                        importPermissionLauncher.launch(
+                            arrayOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
+                        )
+                    }
+                },
+                enabled = !importing,
+                modifier = Modifier.fillMaxWidth(),
+                background = JibColors.SurfaceHi,
+                contentColor = JibColors.TextPrimary,
+                borderColor = JibColors.Accent.copy(alpha = 0.55f),
+                height = 46.dp,
+                fontSize = 13
+            )
+            if (importing) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "در حال خواندن پیامک‌های «${existing.name}»… ${(importProgress * 100).toInt()}٪",
+                    color = JibColors.Saving,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                ProgressBar(fraction = importProgress, color = JibColors.Accent, height = 6.dp)
+            }
+            if (importMessage != null) {
+                Spacer(Modifier.height(8.dp))
+                JibCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = if (importWarning) JibColors.Saving.copy(alpha = 0.5f) else JibColors.Income.copy(alpha = 0.5f)
+                ) {
+                    Text(
+                        text = importMessage ?: "",
+                        color = JibColors.TextPrimary,
+                        fontSize = 12.sp,
+                        lineHeight = 20.sp
+                    )
+                }
+            }
+        }
 
         if (blockId > 0L && existing != null) {
             Spacer(Modifier.height(8.dp))

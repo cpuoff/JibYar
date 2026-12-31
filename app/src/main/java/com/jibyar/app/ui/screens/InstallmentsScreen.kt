@@ -73,8 +73,8 @@ fun InstallmentsScreen(vm: MainViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
 
         Text(
-            text = "قسط‌ها و قبض‌های دوره‌ای را اینجا نگه دار؛ جیب‌یار چند روز قبل از سررسید با اعلان یادآوری می‌کند " +
-                "(بررسی روزانه ساعت ۹ صبح).",
+            text = "قسط‌ها و قبض‌های دوره‌ای را اینجا نگه دار؛ JibYar چند روز قبل از سررسید با اعلان یادآوری می‌کند " +
+                "(بررسی روزانه ساعت 9 صبح).",
             color = JibColors.TextSecondary,
             fontSize = 12.sp,
             lineHeight = 20.sp
@@ -340,7 +340,7 @@ private fun InstallmentEditorDialog(
                         JibTextField(
                             value = totalText,
                             onValueChange = { input -> totalText = Persian.toEn(input).filter { it.isDigit() }.take(3) },
-                            placeholder = "۱۲",
+                            placeholder = "12",
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -365,8 +365,8 @@ private fun InstallmentEditorDialog(
                     Text("ساعت یادآوری", color = JibColors.TextSecondary, fontSize = 11.sp)
                     Spacer(Modifier.weight(1f))
                     JibDropDown(
-                        text = "${Persian.toFa(remindHour.toString().padStart(2, '0'))}:۰۰",
-                        options = (0..23).map { "${Persian.toFa(it.toString().padStart(2, '0'))}:۰۰" },
+                        text = "${Persian.toFa(remindHour.toString().padStart(2, '0'))}:00",
+                        options = (0..23).map { "${Persian.toFa(it.toString().padStart(2, '0'))}:00" },
                         selectedIndex = remindHour,
                         onSelect = { remindHour = it },
                         modifier = Modifier.width(140.dp)
@@ -396,7 +396,7 @@ private fun InstallmentEditorDialog(
                         when {
                             title.isBlank() -> message = "عنوان را وارد کن."
                             amount <= 0L -> message = "مبلغ را وارد کن."
-                            total < 1 -> message = "تعداد قسط باید حداقل ۱ باشد."
+                            total < 1 -> message = "تعداد قسط باید حداقل 1 باشد."
                             else -> {
                                 onSave(
                                     InstallmentEntity(

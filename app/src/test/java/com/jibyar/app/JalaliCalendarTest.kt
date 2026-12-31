@@ -63,9 +63,9 @@ class JalaliCalendarTest {
     @Test
     fun formattingAndDigits() {
         val date = JalaliDate(1405, 10, 10)
-        assertEquals("۱۰ دی ۱۴۰۵", date.formatLong())
-        assertEquals("دی ۱۴۰۵", date.formatMonthYear())
-        assertEquals("۱۰ دی", date.formatDayMonth())
+        assertEquals("10 دی 1405", date.formatLong())
+        assertEquals("دی 1405", date.formatMonthYear())
+        assertEquals("10 دی", date.formatDayMonth())
         assertEquals("1405-10-10", date.iso())
         assertEquals("1405-10", date.monthKey())
         assertEquals("پنجشنبه", JalaliCalendar.weekdayName(date))
@@ -86,14 +86,17 @@ class JalaliCalendarTest {
 
     @Test
     fun persianDigitsRoundTrip() {
-        assertEquals("۱۲۳۴۵۶۷۸۹۰", Persian.toFa("1234567890"))
+        // از نسخه‌ی 1.1.0 همه‌ی اعداد نمایشی با ارقام انگلیسی هستند
+        assertEquals("1234567890", Persian.toFa("1234567890"))
         assertEquals("1234567890", Persian.toEn("۱۲۳۴۵۶۷۸۹۰"))
         assertEquals("1234567890", Persian.toEn("١٢٣٤٥٦٧٨٩٠"))
         assertEquals(250000L, Persian.parseLong("۲۵۰,۰۰۰"))
+        assertEquals(250000L, Persian.parseLong("٢٥٠,٠٠٠"))
+        assertEquals(250000L, Persian.parseLong("250,000"))
         assertEquals(250000L, Persian.parseLong("250000"))
         assertNull(Persian.parseLong(""))
-        assertEquals("۲۵۰,۰۰۰", Persian.money(250000))
-        assertEquals("-۵,۰۰۰", Persian.money(-5000))
+        assertEquals("250,000", Persian.money(250000))
+        assertEquals("-5,000", Persian.money(-5000))
         assertEquals("250,000", Persian.group(250000))
         assertEquals("1,250,000", Persian.group(1250000))
     }

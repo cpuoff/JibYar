@@ -58,6 +58,15 @@ interface JibYarDao {
     @Delete
     suspend fun deleteCategory(category: CategoryEntity)
 
+    @Query("UPDATE categories SET sortOrder = :sortOrder WHERE id = :id")
+    suspend fun updateCategoryOrder(id: Long, sortOrder: Int)
+
+    @Query("UPDATE transactions SET categoryId = NULL, needsCategorization = 0 WHERE categoryId = :categoryId")
+    suspend fun clearCategoryFromTransactions(categoryId: Long)
+
+    @Query("DELETE FROM budgets WHERE categoryId = :categoryId")
+    suspend fun deleteBudgetsForCategory(categoryId: Long)
+
     @Query("DELETE FROM categories")
     suspend fun clearCategories()
 

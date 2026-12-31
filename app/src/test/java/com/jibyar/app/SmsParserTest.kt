@@ -4,7 +4,9 @@ import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.sms.CurrencyUnit
 import com.jibyar.app.sms.SmsMatcher
 import com.jibyar.app.sms.SmsParser
+import com.jibyar.app.sms.SmsProcessor
 import com.jibyar.app.sms.SmsRegexGenerator
+import com.jibyar.app.sms.SmsScanResult
 import com.jibyar.app.sms.TokenRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -145,6 +147,106 @@ class SmsParserTest {
         assertTrue(SmsMatcher.senderMatches("1000099999", "99999"))
         assertFalse(SmsMatcher.senderMatches("12345", "99999"))
         assertFalse(SmsMatcher.senderMatches("", "99999"))
+    }
+
+    @Test
+    fun alphanumericSender_bankMellat_bugFix() {
+        // دقیقاً همان باگ نسخه‌ی 1.0.0: فرستنده‌ی حروفی «Bank Mellat» هرگز تطبیق نمی‌خورد
+        assertTrue(SmsMatcher.senderMatches("Bank Mellat", "Bank Mellat"))
+        assertTrue(SmsMatcher.senderMatches("Bank Mellat", "bankmellat"))
+        assertTrue(SmsMatcher.senderMatches("bankmellat", "BANK MELLAT"))
+        assertTrue(SmsMatcher.senderMatches("BANK-MELLAT", "Bank Mellat"))
+        assertTrue(SmsMatcher.senderMatches("Bank_Mellat", "bank mellat"))
+        assertTrue(SmsMatcher.senderMatches("BlueBank", "bluebank"))
+        assertTrue(SmsMatcher.senderMatches("Melli", "Melli"))
+        assertTrue(SmsMatcher.senderMatches("بانک ملت", "بانک‌ملت"))
+        assertTrue(SmsMatcher.senderMatches("بانك ملت", "بانک ملت"))
+
+        assertEquals("bankmellat", SmsMatcher.normalizeSender("Bank Mellat"))
+        assertEquals("bankmellat", SmsMatcher.normalizeSender("BANK MELLAT"))
+        assertEquals("bankmellat", SmsMatcher.normalizeSender("bank-mellat"))
+
+        // غیرتطبیق‌ها
+        assertFalse(SmsMatcher.senderMatches("Bank Mellat", "Bank Melli"))
+        assertFalse(SmsMatcher.senderMatches("Bank Mellat", "BlueBank"))
+        assertFalse(SmsMatcher.senderMatches("Bank Mellat", "99999"))
+        assertFalse(SmsMatcher.senderMatches("99999", "Bank Mellat"))
+        assertFalse(SmsMatcher.senderMatches("", "Bank Mellat"))
+        assertFalse(SmsMatcher.senderMatches("AB", "ABC"))
+    }
+
+    @Test
+    fun numericSender_withCountryCodeAndPersianDigits() {
+        assertTrue(SmsMatcher.senderMatches("+9830001234", "30001234"))
+        assertTrue(SmsMatcher.senderMatches("009830001234", "30001234"))
+        assertTrue(SmsMatcher.senderMatches("9830001234", "30001234"))
+        assertTrue(SmsMatcher.senderMatches("30001234", "30001234"))
+        assertTrue(SmsMatcher.senderMatches("۰۹۱۲۳۴۵۶۷۸۹", "+989123456789"))
+        assertTrue(SmsMatcher.senderMatches("30001234", "۹۸۳۰۰۰۱۲۳۴"))
+        assertFalse(SmsMatcher.senderMatches("30001235", "30001234"))
+        assertFalse(SmsMatcher.senderMatches("+9820001234", "30001234"))
+    }
+
+    @Test
+    fun parser_normalizesNewlinesZwnjAndArabicLetters() {
+        val sample = "بانک ملت\nواریز: 1,000,000 ریال\nمانده: 5,000,000 ریال"
+        val tokens = SmsRegexGenerator.guessRoles(sample, SmsRegexGenerator.tokenize(sample))
+        val pattern = SmsRegexGenerator.generateRegex(sample, tokens)
+
+        // همان پیامک با \r\n، حروف عربی «ك/ي» و نیم‌فاصله
+        val incoming = "بانك ملت\r\nواريز: ۲,۰۰۰,۰۰۰ ريال\r\nمانده: ۹,۰۰۰,۰۰۰ ريال"
+
+        val parsed = SmsParser.parse(incoming, pattern)
+        assertNotNull(parsed)
+        assertEquals(200000L, SmsParser.toToman(parsed!!.amountRaw, CurrencyUnit.RIAL))
+        assertEquals(900000L, SmsParser.toToman(parsed.balanceRaw!!, CurrencyUnit.RIAL))
+
+        // نیم‌فاصله در هر دو طرف نادیده گرفته می‌شود
+        assertEquals("بانکملت", SmsParser.normalizeText("بانک‌ملت"))
+        assertEquals("بانک ملت", SmsParser.normalizeText("بانك ملت"))
+    }
+
+    @Test
+    fun parseDate_acceptsArabicIndicAndPersianDigits() {
+        assertEquals(JalaliDate(1405, 10, 10), SmsParser.parseDate("١٤٠٥/١٠/١٠"))
+        assertEquals(JalaliDate(1405, 10, 10), SmsParser.parseDate("۱۴۰۵/۱۰/۱۰"))
+    }
+
+    @Test
+    fun smsHash_isStablePerMessageAndSeparatesDifferentTimes() {
+        val body = "بانک ملت\nبرداشت: 2,500,000 ریال\nمانده: 32,800,000 ریال\n1405/10/10 - 14:30"
+        val t1 = 1_800_000_000_000L
+        val h1 = SmsProcessor.smsHash("Bank Mellat", body, 250000L, true, t1)
+        // همان پیامک، همان زمان → همان هش (اسکن دوباره تکراری نمی‌سازد)
+        assertEquals(h1, SmsProcessor.smsHash("Bank Mellat", body, 250000L, true, t1 + 15_000L))
+        // همان فرستنده با نوشتار متفاوت → همان هش
+        assertEquals(h1, SmsProcessor.smsHash("BANK MELLAT", body, 250000L, true, t1))
+        assertEquals(h1, SmsProcessor.smsHash("bankmellat", body.replace("\n", "\r\n"), 250000L, true, t1))
+        // مبلغ یا نوع متفاوت → هش متفاوت
+        assertTrue(h1 != SmsProcessor.smsHash("Bank Mellat", body, 250001L, true, t1))
+        assertTrue(h1 != SmsProcessor.smsHash("Bank Mellat", body, 250000L, false, t1))
+        // دو دقیقه‌ی متفاوت → هش متفاوت (دو تراکنش واقعی با مبلغ یکسان قاطی نمی‌شوند)
+        assertTrue(h1 != SmsProcessor.smsHash("Bank Mellat", body, 250000L, true, t1 + 120_000L))
+        // فرستنده‌ی حروفی دیگر خالی نمی‌شود
+        assertTrue(SmsMatcher.normalizeSender("Bank Mellat").isNotEmpty())
+    }
+
+    @Test
+    fun scanResult_reportsActionableDiagnostics() {
+        val noSender = SmsScanResult(totalRead = 15, matchedSender = 0, matchedRegex = 0, addedNew = 0, skippedDuplicate = 0)
+        assertTrue(noSender.summaryFa().contains("15"))
+        assertTrue(noSender.summaryFa().contains("فرستنده"))
+
+        val regexFail = SmsScanResult(totalRead = 15, matchedSender = 15, matchedRegex = 0, addedNew = 0, skippedDuplicate = 0)
+        assertTrue(regexFail.summaryFa().contains("15"))
+        assertTrue(regexFail.summaryFa().contains("regex"))
+
+        val ok = SmsScanResult(totalRead = 20, matchedSender = 35, matchedRegex = 4, addedNew = 4, skippedDuplicate = 2)
+        assertTrue(ok.summaryFa().contains("4 تراکنش جدید ثبت شد"))
+        assertTrue(ok.summaryFa().contains("2 تکراری"))
+
+        val empty = SmsScanResult()
+        assertTrue(empty.summaryFa().contains("هیچ پیامکی"))
     }
 
     @Test

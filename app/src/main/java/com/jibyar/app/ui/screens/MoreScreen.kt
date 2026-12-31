@@ -29,6 +29,7 @@ private val moreItems = listOf(
     MoreItem("سررسیدها", "📅", "installments"),
     MoreItem("بودجه و هدف", "🎯", "budget"),
     MoreItem("دنگ و قرض", "🤝", "debts"),
+    MoreItem("نمودارها و آمار", "📊", "charts"),
     MoreItem("پشتیبان", "💾", "backup"),
     MoreItem("قفل", "🔒", "lock"),
     MoreItem("راهنما", "❓", "guide")

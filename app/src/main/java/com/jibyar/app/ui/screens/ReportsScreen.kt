@@ -2,7 +2,6 @@ package com.jibyar.app.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +42,7 @@ import com.jibyar.app.ui.components.JibTextField
 import com.jibyar.app.ui.components.PillButton
 import com.jibyar.app.ui.components.ProgressBar
 import com.jibyar.app.ui.components.SectionTitle
+import com.jibyar.app.ui.components.SegmentedTabs
 import com.jibyar.app.ui.components.TransactionRow
 import com.jibyar.app.ui.theme.JibColors
 
@@ -54,8 +55,9 @@ fun ReportsScreen(
     val categories by vm.categories.collectAsStateWithLifecycle()
 
     val today = remember { JalaliDate.today() }
-    var viewYear by remember { mutableStateOf(today.year) }
-    var viewMonth by remember { mutableStateOf(today.month) }
+    var viewYear by rememberSaveable { mutableStateOf(today.year) }
+    var viewMonth by rememberSaveable { mutableStateOf(today.month) }
+    var tab by rememberSaveable { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
 
     val viewDate = JalaliDate(viewYear, viewMonth, 1)
@@ -92,7 +94,7 @@ fun ReportsScreen(
                     catName.contains(q, ignoreCase = true) ||
                     Persian.toEn(tx.note).lowercase().contains(qEn) ||
                     tx.amount.toString().contains(qEn) ||
-                    Persian.money(tx.amount).contains(q) ||
+                    Persian.money(tx.amount).contains(qEn) ||
                     (tx.blockName ?: "").contains(q, ignoreCase = true) ||
                     tx.dateJalali.contains(Persian.toEn(q)) ||
                     (tx.source == "sms" && "پیامک".contains(q))
@@ -108,7 +110,21 @@ fun ReportsScreen(
     ) {
         JibHeader()
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
+
+        SegmentedTabs(
+            options = listOf("گزارش ماه", "نمودارها و آمار"),
+            selectedIndex = tab,
+            onSelect = { tab = it }
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        if (tab == 1) {
+            AnalyticsContent(vm = vm)
+            Spacer(Modifier.height(24.dp))
+            return@Column
+        }
 
         // ---------- انتخاب ماه ----------
         Row(
@@ -128,14 +144,14 @@ fun ReportsScreen(
                 },
                 background = JibColors.Surface,
                 contentColor = JibColors.TextPrimary,
-                borderColor = JibColors.Ring,
+                borderColor = JibColors.Hairline,
                 height = 42.dp,
                 fontSize = 12,
                 bold = false,
                 modifier = Modifier.width(84.dp)
             )
             Text(
-                text = "${JalaliCalendar.monthName(viewMonth)} ${Persian.toFa(viewYear.toString())}",
+                text = "${JalaliCalendar.monthName(viewMonth)} ${viewYear}",
                 color = JibColors.TextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
@@ -154,7 +170,7 @@ fun ReportsScreen(
                 },
                 background = JibColors.Surface,
                 contentColor = JibColors.TextPrimary,
-                borderColor = JibColors.Ring,
+                borderColor = JibColors.Hairline,
                 height = 42.dp,
                 fontSize = 12,
                 bold = false,
@@ -212,7 +228,7 @@ fun ReportsScreen(
         Spacer(Modifier.height(22.dp))
 
         // ---------- نمودار ۱۲ ماه ----------
-        SectionTitle(text = "خرج ماه‌های ${Persian.toFa(viewYear.toString())}")
+        SectionTitle(text = "خرج ماه‌های $viewYear")
         Spacer(Modifier.height(10.dp))
         MonthlyBarChart(values = yearExpenses, highlightIndex = viewMonth - 1)
         if (yearExpenses.all { it == 0L }) {
@@ -282,7 +298,7 @@ private fun MonthlyBarChart(values: List<Long>, highlightIndex: Int, modifier: M
         Row(Modifier.fillMaxWidth()) {
             for (i in 0 until 12) {
                 Text(
-                    text = Persian.toFa((i + 1).toString()),
+                    text = (i + 1).toString(),
                     color = if (i == highlightIndex) JibColors.AccentSoft else JibColors.TextSecondary,
                     fontSize = 10.sp,
                     textAlign = TextAlign.Center,

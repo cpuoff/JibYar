@@ -18,7 +18,9 @@ import com.jibyar.app.data.SmsBlockEntity
 import com.jibyar.app.data.TransactionEntity
 import com.jibyar.app.data.TxType
 import com.jibyar.app.sms.SmsInboxReader
+import com.jibyar.app.sms.SmsMatcher
 import com.jibyar.app.sms.SmsProcessor
+import com.jibyar.app.sms.SmsScanResult
 import com.jibyar.app.work.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -91,10 +93,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val clean = name.trim()
         if (clean.isEmpty()) return
         viewModelScope.launch {
+            val nextOrder = (dao.getAllCategoriesOnce().maxOfOrNull { it.sortOrder } ?: -1) + 1
             val id = dao.insertCategory(
-                CategoryEntity(name = clean, icon = icon.ifBlank { "✨" }, sortOrder = categories.value.size)
+                CategoryEntity(name = clean, icon = icon.ifBlank { "✨" }, sortOrder = nextOrder)
             )
             withContext(Dispatchers.Main) { onDone(id) }
+        }
+    }
+
+    /** حذف دسته: تراکنش‌های آن بدون دسته می‌شوند و بودجه‌ی آن دسته هم حذف می‌شود */
+    fun deleteCategory(category: CategoryEntity) {
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.clearCategoryFromTransactions(category.id)
+                dao.deleteBudgetsForCategory(category.id)
+                dao.deleteCategory(category)
+            }
+            normalizeCategoryOrder()
+        }
+    }
+
+    /** جابه‌جایی دسته در فهرست (delta = -1 بالا، +1 پایین) و ذخیره‌ی فوری sortOrder در دیتابیس */
+    fun moveCategory(category: CategoryEntity, delta: Int) {
+        viewModelScope.launch {
+            val list = dao.getAllCategoriesOnce().toMutableList()
+            val idx = list.indexOfFirst { it.id == category.id }
+            if (idx < 0) return@launch
+            val target = idx + delta
+            if (target !in list.indices) return@launch
+            val item = list.removeAt(idx)
+            list.add(target, item)
+            db.withTransaction {
+                list.forEachIndexed { i, c ->
+                    if (c.sortOrder != i) dao.updateCategoryOrder(c.id, i)
+                }
+            }
+        }
+    }
+
+    private suspend fun normalizeCategoryOrder() {
+        val list = dao.getAllCategoriesOnce()
+        db.withTransaction {
+            list.forEachIndexed { i, c ->
+                if (c.sortOrder != i) dao.updateCategoryOrder(c.id, i)
+            }
         }
     }
 
@@ -118,23 +160,81 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { dao.deleteBlock(block) }
     }
 
-    /** اسکن ۶۰ روز اخیر صندوق ورودی پیامک و ثبت تراکنش‌های پیدا شده (با جلوگیری از تکرار) */
-    fun scanInbox(onResult: (Int) -> Unit) {
+    /**
+     * اسکن پیامک‌های ۹۰ روز اخیر صندوق ورودی برای همه‌ی بلوک‌های فعال
+     * و برگرداندن آمار کامل (پیامک خوانده‌شده، تطبیق فرستنده، تطبیق الگو، جدید، تکراری).
+     */
+    fun scanRecentInbox(onResult: (SmsScanResult) -> Unit) {
         viewModelScope.launch {
-            val count = withContext(Dispatchers.IO) {
-                var imported = 0
+            val result = withContext(Dispatchers.IO) {
+                var totalRead = 0
+                var matchedSender = 0
+                var matchedRegex = 0
+                var added = 0
+                var duplicate = 0
                 try {
-                    val smsList = SmsInboxReader.readRecent(app, limit = 300, maxAgeDays = 60)
+                    val blocks = dao.getEnabledBlocksOnce()
+                    val smsList = SmsInboxReader.readRecent(app, limit = 3000, maxAgeDays = 90)
+                    totalRead = smsList.size
                     for (sms in smsList) {
-                        val result = SmsProcessor.process(dao, sms.address, sms.body, sms.dateMillis)
-                        if (result != null) imported++
+                        val outcome = SmsProcessor.processWithBlocks(dao, blocks, sms.address, sms.body, sms.dateMillis)
+                        if (outcome.senderMatched) matchedSender++
+                        if (outcome.regexMatched) matchedRegex++
+                        if (outcome.result != null) added++
+                        if (outcome.duplicate) duplicate++
                     }
                 } catch (e: Exception) {
                     // بدون اجازه‌ی پیامک یا خطای موقت
                 }
-                imported
+                SmsScanResult(totalRead, matchedSender, matchedRegex, added, duplicate)
             }
-            withContext(Dispatchers.Main) { onResult(count) }
+            withContext(Dispatchers.Main) { onResult(result) }
+        }
+    }
+
+    /**
+     * «خواندن همه‌ی پیامک‌های قبلی» یک بلوک خاص: بدون محدودیت ۶۰ روزه،
+     * همه‌ی پیامک‌های صندوق ورودی از فرستنده(های) آن بلوک را با تاریخ و ساعت واقعی خود پیامک ثبت می‌کند.
+     */
+    fun importBlockHistory(
+        block: SmsBlockEntity,
+        onProgress: (Float) -> Unit = {},
+        onResult: (SmsScanResult) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                var totalRead = 0
+                var matchedSender = 0
+                var matchedRegex = 0
+                var added = 0
+                var duplicate = 0
+                try {
+                    val all = SmsInboxReader.readAll(app, limit = 20000, maxAgeDays = null)
+                    totalRead = all.size
+                    val matching = all.filter { sms ->
+                        block.senders.any { sender -> SmsMatcher.senderMatches(sms.address, sender) }
+                    }
+                    matchedSender = matching.size
+                    val blocks = listOf(block)
+                    matching.forEachIndexed { index, sms ->
+                        val outcome = SmsProcessor.processWithBlocks(dao, blocks, sms.address, sms.body, sms.dateMillis)
+                        if (outcome.regexMatched) matchedRegex++
+                        if (outcome.result != null) added++
+                        if (outcome.duplicate) duplicate++
+                        if (index % 20 == 0 || index == matching.lastIndex) {
+                            val fraction = if (matching.isEmpty()) 1f else (index + 1).toFloat() / matching.size
+                            withContext(Dispatchers.Main) { onProgress(fraction) }
+                        }
+                    }
+                    if (matching.isEmpty()) {
+                        withContext(Dispatchers.Main) { onProgress(1f) }
+                    }
+                } catch (e: Exception) {
+                    // بدون اجازه یا خطای موقت
+                }
+                SmsScanResult(totalRead, matchedSender, matchedRegex, added, duplicate)
+            }
+            withContext(Dispatchers.Main) { onResult(result) }
         }
     }
 

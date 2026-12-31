@@ -22,20 +22,27 @@ object SmsInboxReader {
 
     private const val DAY_MILLIS = 24L * 60L * 60L * 1000L
 
-    fun readRecent(
+    /**
+     * خواندن پیامک‌های صندوق ورودی.
+     * اگر maxAgeDays تهی (null) باشد، بدون هیچ محدودیت زمانی همه‌ی پیامک‌های صندوق خوانده می‌شوند.
+     */
+    fun readAll(
         context: Context,
-        limit: Int = 300,
-        maxAgeDays: Int = 60
+        limit: Int = 5000,
+        maxAgeDays: Int? = null
     ): List<InboxSms> {
         val result = ArrayList<InboxSms>()
         val uri = Uri.parse("content://sms/inbox")
-        val since = System.currentTimeMillis() - maxAgeDays * DAY_MILLIS
+        val selection = if (maxAgeDays != null) "date >= ?" else null
+        val selectionArgs = if (maxAgeDays != null) {
+            arrayOf((System.currentTimeMillis() - maxAgeDays * DAY_MILLIS).toString())
+        } else null
         try {
             context.contentResolver.query(
                 uri,
                 arrayOf("_id", "address", "body", "date"),
-                "date >= ?",
-                arrayOf(since.toString()),
+                selection,
+                selectionArgs,
                 "date DESC"
             )?.use { cursor ->
                 val idxId = cursor.getColumnIndex("_id")
@@ -56,6 +63,24 @@ object SmsInboxReader {
             // بدون اجازه یا بدون دسترسی — لیست خالی برمی‌گردد
         }
         return result
+    }
+
+    /** خواندن پیامک‌های بازه‌ی اخیر (پیش‌فرض: ۶۰ روز) */
+    fun readRecent(
+        context: Context,
+        limit: Int = 300,
+        maxAgeDays: Int = 60
+    ): List<InboxSms> = readAll(context, limit = limit, maxAgeDays = maxAgeDays)
+
+    /** خواندن همه‌ی پیامک‌های صندوق ورودی که فرستنده‌شان با یکی از شماره‌ها/نام‌های بلوک تطبیق دارد */
+    fun readAllForSenders(
+        context: Context,
+        senders: List<String>,
+        limit: Int = 20000
+    ): List<InboxSms> {
+        if (senders.isEmpty()) return emptyList()
+        return readAll(context, limit = limit, maxAgeDays = null)
+            .filter { sms -> senders.any { SmsMatcher.senderMatches(sms.address, it) } }
     }
 
     /** فهرست فرستنده‌های یکتای پیامک‌های اخیر با تعداد پیام و آخرین متن */

@@ -1,5 +1,10 @@
 package com.jibyar.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,6 +52,7 @@ import com.jibyar.app.data.TxType
 import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.AddCategoryDialog
 import com.jibyar.app.ui.components.CategoryCircle
+import com.jibyar.app.ui.components.CategoryManagerSheet
 import com.jibyar.app.ui.components.EmptyText
 import com.jibyar.app.ui.components.HeroCard
 import com.jibyar.app.ui.components.JibCard
@@ -83,6 +89,7 @@ fun HomeScreen(
 
     var showBudgetDialog by remember { mutableStateOf(false) }
     var showAddCategory by remember { mutableStateOf(false) }
+    var showManageCategories by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -179,32 +186,38 @@ fun HomeScreen(
         }
 
         // ---------- بنر پیامک‌های دسته‌بندی‌نشده ----------
-        if (pending.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            JibCard(
-                modifier = Modifier.fillMaxWidth(),
-                color = JibColors.Hero,
-                borderColor = JibColors.HeroBorder,
-                onClick = { onOpenTx(pending.first()) }
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("📩", fontSize = 24.sp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "${Persian.toFa(pending.size.toString())} تراکنش از پیامک منتظر دسته‌بندی است",
-                            color = JibColors.TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "برای دسته‌بندی ضربه بزن",
-                            color = JibColors.TextPrimary.copy(alpha = 0.7f),
-                            fontSize = 11.sp
-                        )
+        AnimatedVisibility(
+            visible = pending.isNotEmpty(),
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column {
+                Spacer(Modifier.height(12.dp))
+                JibCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = JibColors.Hero,
+                    borderColor = JibColors.HeroBorder,
+                    onClick = { onOpenTx(pending.first()) }
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("📩", fontSize = 24.sp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "${pending.size} تراکنش از پیامک منتظر دسته‌بندی است",
+                                color = JibColors.TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "برای دسته‌بندی ضربه بزن",
+                                color = JibColors.TextPrimary.copy(alpha = 0.7f),
+                                fontSize = 11.sp
+                            )
+                        }
+                        Text("‹", color = JibColors.TextPrimary, fontSize = 22.sp)
                     }
-                    Text("‹", color = JibColors.TextPrimary, fontSize = 22.sp)
                 }
             }
         }
@@ -215,16 +228,31 @@ fun HomeScreen(
         SectionTitle(
             text = "دسته‌ها",
             trailing = {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(JibColors.SurfaceHi)
-                        .border(1.dp, JibColors.Ring, CircleShape)
-                        .clickable { showAddCategory = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("+", color = JibColors.TextPrimary, fontSize = 20.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "مدیریت",
+                        color = JibColors.AccentSoft,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(JibColors.Surface)
+                            .border(1.dp, JibColors.Hairline, CircleShape)
+                            .clickable { showManageCategories = true }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(JibColors.SurfaceHi)
+                            .border(1.dp, JibColors.Hairline, CircleShape)
+                            .clickable { showAddCategory = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("+", color = JibColors.TextPrimary, fontSize = 20.sp)
+                    }
                 }
             }
         )
@@ -319,6 +347,11 @@ fun HomeScreen(
                 showAddCategory = false
             }
         )
+    }
+
+    // ---------- پنجره‌ی مدیریت دسته‌ها (حذف و مرتب‌سازی) ----------
+    if (showManageCategories) {
+        CategoryManagerSheet(vm = vm, onDismiss = { showManageCategories = false })
     }
 }
 
