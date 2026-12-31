@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,11 +25,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,14 +37,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jibyar.app.core.BalanceLogic
-import com.jibyar.app.core.JalaliCalendar
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
 import com.jibyar.app.data.TransactionEntity
@@ -58,9 +58,6 @@ import com.jibyar.app.ui.components.EmptyText
 import com.jibyar.app.ui.components.HeroCard
 import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibHeader
-import com.jibyar.app.ui.components.JibTextField
-import com.jibyar.app.ui.components.PillButton
-import com.jibyar.app.ui.components.ProgressBar
 import com.jibyar.app.ui.components.SectionTitle
 import com.jibyar.app.ui.components.TransactionRow
 import com.jibyar.app.ui.theme.JibColors
@@ -70,13 +67,11 @@ fun HomeScreen(
     vm: MainViewModel,
     onOpenTx: (TransactionEntity) -> Unit,
     onGoAdd: (categoryId: Long?) -> Unit,
-    onGoBudget: () -> Unit,
     onGoSmsBlocks: () -> Unit,
     onGoSmsAll: () -> Unit = onGoSmsBlocks
 ) {
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
-    val budgets by vm.budgets.collectAsStateWithLifecycle()
     val blocks by vm.blocks.collectAsStateWithLifecycle()
 
     val today = remember { JalaliDate.today() }
@@ -84,14 +79,11 @@ fun HomeScreen(
     val monthTx = transactions.filter { it.dateJalali.startsWith(ym) }
     val income = monthTx.filter { it.type == TxType.INCOME }.sumOf { it.amount }
     val expense = monthTx.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
-    val balance = income - expense
     val pending = transactions.filter { it.needsCategorization }
     val totalAccountBalance = remember(blocks, transactions) { BalanceLogic.totalBalance(blocks, transactions) }
     val manualCount = remember(blocks) { BalanceLogic.manualBalanceCount(blocks) }
-    val budget = budgets.firstOrNull { it.yearMonth == ym && it.categoryId == 0L }?.amount ?: 0L
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
 
-    var showBudgetDialog by remember { mutableStateOf(false) }
     var showAddCategory by remember { mutableStateOf(false) }
     var showManageCategories by remember { mutableStateOf(false) }
 
@@ -105,28 +97,61 @@ fun HomeScreen(
 
         Spacer(Modifier.height(6.dp))
 
-        // ---------- کارت اصلی مانده‌ی ماه ----------
+        // ---------- کارت اصلی: جمع مانده‌ی حساب‌ها (دستی یا از پیامک) ----------
         HeroCard(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth()) {
-                Text(
-                    text = "مانده‌ی ${JalaliCalendar.monthName(today.month)}",
-                    color = JibColors.TextPrimary.copy(alpha = 0.85f),
-                    fontSize = 14.sp
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.Bottom) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onGoSmsBlocks() }
+                        .padding(vertical = 2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "جمع مانده‌ی حساب‌ها",
+                            color = JibColors.TextPrimary.copy(alpha = 0.85f),
+                            fontSize = 14.sp
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = "بلوک‌های پیامک ‹",
+                            color = JibColors.TextPrimary.copy(alpha = 0.65f),
+                            fontSize = 11.sp
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        AutoSizeNumber(
+                            text = Persian.money(totalAccountBalance ?: 0L),
+                            color = JibColors.TextPrimary,
+                            maxFontSize = 34f,
+                            minFontSize = 16f,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.weight(1f, fill = false),
+                            textAlign = TextAlign.Start
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "تومان",
+                            color = JibColors.TextSecondary,
+                            fontSize = 15.sp,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        text = Persian.money(balance),
-                        color = JibColors.TextPrimary,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "تومان",
-                        color = JibColors.TextSecondary,
-                        fontSize = 15.sp,
-                        modifier = Modifier.padding(bottom = 6.dp)
+                        text = if (manualCount > 0) "$manualCount بلوک با مانده‌ی دستی • برای تنظیم ضربه بزن"
+                        else "از آخرین پیامک هر بلوک • برای تنظیم ضربه بزن",
+                        color = JibColors.TextPrimary.copy(alpha = 0.6f),
+                        fontSize = 11.sp,
+                        maxLines = 1
                     )
                 }
                 Spacer(Modifier.height(16.dp))
@@ -137,54 +162,6 @@ fun HomeScreen(
                     MiniStat("درآمد", income, JibColors.Income, Modifier.weight(1f))
                     MiniStat("هزینه", expense, JibColors.Expense, Modifier.weight(1f))
                 }
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        PillButton(
-            text = "تعیین بودجه‌ی کل ماه",
-            onClick = { showBudgetDialog = true },
-            modifier = Modifier.fillMaxWidth(),
-            background = JibColors.SurfaceHi,
-            contentColor = JibColors.TextPrimary,
-            borderColor = JibColors.Divider,
-            height = 48.dp,
-            fontSize = 14,
-            bold = false
-        )
-
-        if (budget > 0L) {
-            Spacer(Modifier.height(10.dp))
-            val remaining = budget - expense
-            val fraction = if (budget > 0) expense.toFloat() / budget.toFloat() else 0f
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                    .background(JibColors.Surface)
-                    .padding(12.dp)
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "بودجه: ${Persian.moneyT(budget)}",
-                        color = JibColors.TextSecondary,
-                        fontSize = 12.sp
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        text = if (remaining >= 0) "باقی‌مانده: ${Persian.moneyT(remaining)}"
-                        else "بیشتر از بودجه: ${Persian.moneyT(-remaining)}",
-                        color = if (remaining >= 0) JibColors.Income else JibColors.Expense,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                ProgressBar(
-                    fraction = fraction,
-                    color = if (remaining >= 0) JibColors.Accent else JibColors.Expense
-                )
             }
         }
 
@@ -221,42 +198,6 @@ fun HomeScreen(
                         }
                         Text("‹", color = JibColors.TextPrimary, fontSize = 22.sp)
                     }
-                }
-            }
-        }
-
-        // ---------- جمع مانده‌ی حساب‌ها (دستی یا از پیامک) ----------
-        if (totalAccountBalance != null) {
-            Spacer(Modifier.height(12.dp))
-            JibCard(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { onGoSmsBlocks() }
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("🏦", fontSize = 22.sp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "جمع مانده‌ی حساب‌ها",
-                            color = JibColors.TextPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = if (manualCount > 0) "$manualCount بلوک با مانده‌ی دستی • تنظیم در بلوک‌های پیامک"
-                            else "از آخرین پیامک هر بلوک • تنظیم در بلوک‌های پیامک",
-                            color = JibColors.TextSecondary,
-                            fontSize = 11.sp
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = Persian.moneyT(totalAccountBalance),
-                        color = JibColors.TextPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
             }
         }
@@ -330,53 +271,6 @@ fun HomeScreen(
         Spacer(Modifier.height(20.dp))
     }
 
-    // ---------- دیالوگ بودجه ----------
-    if (showBudgetDialog) {
-        var amountText by remember { mutableStateOf(if (budget > 0) Persian.group(budget) else "") }
-        AlertDialog(
-            onDismissRequest = { showBudgetDialog = false },
-            containerColor = JibColors.SurfaceHi,
-            title = {
-                Text(
-                    "بودجه‌ی ${today.formatMonthYear()}",
-                    color = JibColors.TextPrimary,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        "سقف کل هزینه‌ی این ماه را وارد کن (تومان). برای حذف بودجه، خالی بگذار.",
-                        color = JibColors.TextSecondary,
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Right
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    JibTextField(
-                        value = amountText,
-                        onValueChange = { input ->
-                            amountText = Persian.group(Persian.parseLong(input) ?: 0L).takeIf { input.isNotBlank() } ?: ""
-                        },
-                        placeholder = "مثلاً 15,000,000",
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    vm.setBudget(ym, 0L, Persian.parseLong(amountText) ?: 0L)
-                    showBudgetDialog = false
-                }) { Text("ذخیره", color = JibColors.AccentSoft, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBudgetDialog = false }) {
-                    Text("انصراف", color = JibColors.TextSecondary)
-                }
-            }
-        )
-    }
-
     // ---------- دیالوگ دسته‌ی جدید ----------
     if (showAddCategory) {
         AddCategoryDialog(
@@ -398,7 +292,7 @@ fun HomeScreen(
 private fun MiniStat(label: String, amount: Long, dotColor: Color, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(Color.White.copy(alpha = 0.07f))
             .padding(vertical = 10.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -411,15 +305,65 @@ private fun MiniStat(label: String, amount: Long, dotColor: Color, modifier: Mod
                     .background(dotColor)
             )
             Spacer(Modifier.width(4.dp))
-            Text(label, color = JibColors.TextPrimary.copy(alpha = 0.85f), fontSize = 11.sp)
+            Text(label, color = JibColors.TextPrimary.copy(alpha = 0.85f), fontSize = 11.sp, maxLines = 1)
         }
         Spacer(Modifier.height(4.dp))
-        Text(
+        AutoSizeNumber(
             text = Persian.money(amount),
             color = dotColor,
-            fontSize = 12.sp,
+            maxFontSize = 12f,
+            minFontSize = 7f,
             fontWeight = FontWeight.Bold,
-            maxLines = 1
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+/**
+ * عدد را طوری نشان می‌دهد که هرگز از عرض در دسترس بیرون نزند؛
+ * اگر با اندازه‌ی اولیه جا نشود، اندازه‌ی قلم را کم می‌کند (maxLines = 1).
+ */
+@Composable
+private fun AutoSizeNumber(
+    text: String,
+    color: Color,
+    maxFontSize: Float,
+    minFontSize: Float,
+    fontWeight: FontWeight,
+    modifier: Modifier = Modifier,
+    textAlign: TextAlign = TextAlign.Center
+) {
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val maxWidthPx = constraints.maxWidth
+        val fontSize = remember(text, maxWidthPx, maxFontSize, minFontSize, fontWeight, density) {
+            if (!constraints.hasBoundedWidth) {
+                maxFontSize
+            } else {
+                var size = maxFontSize
+                while (size > minFontSize) {
+                    val measured = measurer.measure(
+                        text = text,
+                        style = TextStyle(fontWeight = fontWeight, fontSize = size.sp),
+                        maxLines = 1,
+                        softWrap = false,
+                        density = density
+                    )
+                    if (measured.size.width <= maxWidthPx) break
+                    size -= 0.5f
+                }
+                size
+            }
+        }
+        Text(
+            text = text,
+            color = color,
+            fontSize = fontSize.sp,
+            fontWeight = fontWeight,
+            maxLines = 1,
+            softWrap = false,
+            textAlign = textAlign
         )
     }
 }

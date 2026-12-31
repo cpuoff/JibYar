@@ -26,7 +26,6 @@ import com.jibyar.app.ui.theme.JibColors
 private data class MoreItem(val title: String, val icon: String, val route: String)
 
 private val moreItems = listOf(
-    MoreItem("پیامک‌های شناسایی‌شده", "📩", "sms_all"),
     MoreItem("بلوک‌های پیامک", "✉️", "sms_blocks"),
     MoreItem("سررسیدها", "📅", "installments"),
     MoreItem("بودجه", "🎯", "budget"),

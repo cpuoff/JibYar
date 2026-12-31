@@ -181,7 +181,6 @@ fun AppRoot(
                                 launchSingleTop = true
                             }
                         },
-                        onGoBudget = { navController.navigate("budget") },
                         onGoSmsBlocks = { navController.navigate("sms_blocks") },
                         onGoSmsAll = { navController.navigate("sms_all") }
                     )
