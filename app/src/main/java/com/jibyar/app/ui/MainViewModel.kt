@@ -4,23 +4,33 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
+import com.jibyar.app.core.BudgetCalculator
+import com.jibyar.app.core.DebtAndCheckLogic
 import com.jibyar.app.core.JalaliCalendar
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.data.AppDatabase
 import com.jibyar.app.data.BackupData
 import com.jibyar.app.data.BudgetEntity
 import com.jibyar.app.data.CategoryEntity
+import com.jibyar.app.data.CategoryRuleEntity
+import com.jibyar.app.data.CheckEntity
+import com.jibyar.app.data.CheckStatus
+import com.jibyar.app.data.DebtDirection
 import com.jibyar.app.data.DebtEntity
+import com.jibyar.app.data.DebtStatus
+import com.jibyar.app.data.FinancialNoteEntity
 import com.jibyar.app.data.InstallmentEntity
 import com.jibyar.app.data.SavingsGoalEntity
 import com.jibyar.app.data.ShortcutEntity
 import com.jibyar.app.data.SmsBlockEntity
 import com.jibyar.app.data.TransactionEntity
 import com.jibyar.app.data.TxType
+import com.jibyar.app.data.ReceiptStore
 import com.jibyar.app.sms.SmsInboxReader
 import com.jibyar.app.sms.SmsMatcher
 import com.jibyar.app.sms.SmsProcessor
 import com.jibyar.app.sms.SmsScanResult
+import com.jibyar.app.work.BudgetNotifier
 import com.jibyar.app.work.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,7 +49,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val transactions: StateFlow<List<TransactionEntity>> =
         dao.observeActiveTransactions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** همه‌ی تراکنش‌ها (شامل حذف‌شده‌های نرم)؛ فقط صفحه‌ی «پیامک‌های شناسایی‌شده» از آن استفاده می‌کند. */
+    /** همه‌ی تراکنش‌ها (شامل حذف‌شده‌های نرم)؛ صفحه‌ی «پیامک‌های شناسایی‌شده»، جستجو و پشتیبان. */
     val allTransactions: StateFlow<List<TransactionEntity>> =
         dao.observeAllTransactions().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -52,11 +62,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val installments: StateFlow<List<InstallmentEntity>> =
         dao.observeInstallments().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val budgets: StateFlow<List<BudgetEntity>> =
-        dao.observeBudgets().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val budgetPlans: StateFlow<List<BudgetEntity>> =
+        dao.observeBudgetPlans().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val debts: StateFlow<List<DebtEntity>> =
         dao.observeDebts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val checks: StateFlow<List<CheckEntity>> =
+        dao.observeChecks().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val financialNotes: StateFlow<List<FinancialNoteEntity>> =
+        dao.observeFinancialNotes().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val categoryRules: StateFlow<List<CategoryRuleEntity>> =
+        dao.observeCategoryRules().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val shortcuts: StateFlow<List<ShortcutEntity>> =
         dao.observeShortcuts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -71,16 +90,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 dao.updateTransaction(tx)
                 tx.id
             }
+            BudgetNotifier.check(app)
             withContext(Dispatchers.Main) { onDone(id) }
         }
     }
 
     fun updateTransaction(tx: TransactionEntity) {
-        viewModelScope.launch { dao.updateTransaction(tx) }
+        viewModelScope.launch {
+            dao.updateTransaction(tx)
+            BudgetNotifier.check(app)
+        }
     }
 
     fun deleteTransaction(tx: TransactionEntity) {
-        viewModelScope.launch { dao.deleteTransaction(tx) }
+        viewModelScope.launch {
+            // پاک‌کردن عکس رسید یتیم‌شده (در صورت وجود)
+            tx.receiptPath?.let { ReceiptStore.delete(app, it) }
+            dao.deleteTransaction(tx)
+        }
     }
 
     /** حذف نرم: تراکنش به بخش «حذف‌شده» می‌رود و می‌تواند بازگردانی شود. */
@@ -96,29 +123,74 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun categorizeTransaction(tx: TransactionEntity, categoryId: Long) {
         viewModelScope.launch {
             dao.updateTransaction(tx.copy(categoryId = categoryId, needsCategorization = false))
+            BudgetNotifier.check(app)
         }
     }
 
-    // ------------------------------------------------------------ دسته‌ها
+    // ------------------------------------------------------------ دسته‌ها و زیردسته‌ها
 
-    fun addCategory(name: String, icon: String, onDone: (Long) -> Unit = {}) {
+    fun addCategory(
+        name: String,
+        icon: String,
+        parentId: Long? = null,
+        onDone: (Long) -> Unit = {}
+    ) {
         val clean = name.trim()
         if (clean.isEmpty()) return
         viewModelScope.launch {
-            val nextOrder = (dao.getAllCategoriesOnce().maxOfOrNull { it.sortOrder } ?: -1) + 1
+            val all = dao.getAllCategoriesOnce()
+            val nextOrder = (all.maxOfOrNull { it.sortOrder } ?: -1) + 1
+            val validParent = parentId?.takeIf { pid -> all.any { it.id == pid } }
             val id = dao.insertCategory(
-                CategoryEntity(name = clean, icon = icon.ifBlank { "sparkle" }, sortOrder = nextOrder)
+                CategoryEntity(
+                    name = clean,
+                    icon = icon.ifBlank { "sparkle" },
+                    sortOrder = nextOrder,
+                    parentId = validParent
+                )
             )
             withContext(Dispatchers.Main) { onDone(id) }
         }
     }
 
-    /** حذف دسته: تراکنش‌های آن بدون دسته می‌شوند و بودجه‌ی آن دسته هم حذف می‌شود */
+    /** تغییر والد یک دسته (زیردسته‌بندی)؛ از چرخه‌ی والدشدن خودش/فرزندانش جلوگیری می‌شود */
+    fun setCategoryParent(category: CategoryEntity, parentId: Long?) {
+        viewModelScope.launch {
+            val all = dao.getAllCategoriesOnce()
+            val descendants = mutableSetOf(category.id)
+            var changed = true
+            while (changed) {
+                changed = false
+                all.forEach { c ->
+                    if (c.parentId != null && c.parentId in descendants && descendants.add(c.id)) changed = true
+                }
+            }
+            val newParent = parentId?.takeIf { it !in descendants && all.any { c -> c.id == it } }
+            dao.setCategoryParent(category.id, newParent)
+        }
+    }
+
+    /** حذف دسته: تراکنش‌های آن بدون دسته می‌شوند، زیردسته‌ها اصلی می‌شوند و بودجه/قوانین مرتبط اصلاح می‌شوند */
     fun deleteCategory(category: CategoryEntity) {
         viewModelScope.launch {
             db.withTransaction {
+                dao.unlinkSubcategories(category.id)
                 dao.clearCategoryFromTransactions(category.id)
                 dao.deleteBudgetsForCategory(category.id)
+                dao.deleteRulesForCategory(category.id)
+                val plans = dao.getAllBudgetPlansOnce()
+                for (plan in plans) {
+                    val ids = BudgetCalculator.parseCategoryIds(plan.categoryIdsCsv)
+                    if (category.id in ids) {
+                        val remaining = ids - category.id
+                        if (remaining.isEmpty()) {
+                            // اگر تنها دسته‌ی بودجه حذف شد، بودجه غیرفعال می‌شود تا ناگهان «همه‌ی هزینه‌ها» نشود
+                            dao.updateBudgetPlan(plan.copy(categoryIdsCsv = "", enabled = false))
+                        } else {
+                            dao.updateBudgetPlan(plan.copy(categoryIdsCsv = remaining.joinToString(",")))
+                        }
+                    }
+                }
                 dao.deleteCategory(category)
             }
             normalizeCategoryOrder()
@@ -215,6 +287,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         if (outcome.result != null) added++
                         if (outcome.duplicate) duplicate++
                     }
+                    if (added > 0) BudgetNotifier.check(app)
                 } catch (e: Exception) {
                     // بدون اجازه‌ی پیامک یا خطای موقت
                 }
@@ -261,6 +334,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (matching.isEmpty()) {
                         withContext(Dispatchers.Main) { onProgress(1f) }
                     }
+                    if (added > 0) BudgetNotifier.check(app)
                 } catch (e: Exception) {
                     // بدون اجازه یا خطای موقت
                 }
@@ -306,6 +380,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         source = "installment"
                     )
                 )
+                BudgetNotifier.check(app)
             }
             withContext(Dispatchers.Main) { onDone() }
         }
@@ -318,40 +393,130 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ------------------------------------------------------------ بودجه
+    // ------------------------------------------------------------ بودجه‌های پیشرفته
 
-    fun setBudget(yearMonth: String, categoryId: Long, amount: Long) {
+    fun saveBudgetPlan(plan: BudgetEntity, onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            val existing = budgets.value.firstOrNull { it.yearMonth == yearMonth && it.categoryId == categoryId }
-            if (amount <= 0L) {
-                if (existing != null) dao.deleteBudget(existing)
-            } else {
-                dao.upsertBudget(
-                    BudgetEntity(
-                        id = existing?.id ?: 0L,
-                        yearMonth = yearMonth,
-                        categoryId = categoryId,
-                        amount = amount
-                    )
+            val normalized = plan.copy(
+                name = plan.name.trim().ifBlank { "بودجه" },
+                warnPercent = plan.warnPercent.coerceIn(1, 100)
+            )
+            if (normalized.id == 0L) dao.insertBudgetPlan(normalized) else dao.updateBudgetPlan(normalized)
+            BudgetNotifier.check(app)
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    fun deleteBudgetPlan(plan: BudgetEntity) {
+        viewModelScope.launch { dao.deleteBudgetPlan(plan) }
+    }
+
+    fun setBudgetPlanEnabled(plan: BudgetEntity, enabled: Boolean) {
+        viewModelScope.launch { dao.updateBudgetPlan(plan.copy(enabled = enabled)) }
+    }
+
+    // ------------------------------------------------------------ طلب و بدهی
+
+    fun saveDebt(debt: DebtEntity, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            val status = DebtAndCheckLogic.statusFor(debt.amount, debt.paidAmount)
+            val normalized = debt.copy(
+                direction = if (debt.isCredit) DebtDirection.OWED_TO_ME else DebtDirection.I_OWE,
+                status = status,
+                settled = status == DebtStatus.SETTLED
+            )
+            if (normalized.id == 0L) dao.insertDebt(normalized) else dao.updateDebt(normalized)
+            ReminderScheduler.ensureScheduled(app)
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    /** پرداخت جزئی/کامل روی طلب یا بدهی */
+    fun addDebtPayment(debt: DebtEntity, payment: Long) {
+        if (payment <= 0L) return
+        viewModelScope.launch {
+            dao.updateDebt(DebtAndCheckLogic.applyPayment(debt, payment))
+        }
+    }
+
+    fun setDebtSettled(debt: DebtEntity, settled: Boolean) {
+        viewModelScope.launch { dao.updateDebt(DebtAndCheckLogic.setSettled(debt, settled)) }
+    }
+
+    fun deleteDebt(debt: DebtEntity) {
+        viewModelScope.launch { dao.deleteDebt(debt) }
+    }
+
+    // ------------------------------------------------------------ چک‌ها
+
+    fun saveCheck(check: CheckEntity, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            if (check.id == 0L) dao.insertCheck(check) else dao.updateCheck(check)
+            ReminderScheduler.ensureScheduled(app)
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    fun setCheckStatus(check: CheckEntity, status: String) {
+        viewModelScope.launch { dao.updateCheck(check.copy(status = status)) }
+    }
+
+    fun deleteCheck(check: CheckEntity) {
+        viewModelScope.launch { dao.deleteCheck(check) }
+    }
+
+    // ------------------------------------------------------------ یادداشت‌های مالی
+
+    fun saveFinancialNote(note: FinancialNoteEntity, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            if (note.id == 0L) dao.insertFinancialNote(note) else dao.updateFinancialNote(note)
+            ReminderScheduler.ensureScheduled(app)
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    fun toggleFinancialNote(note: FinancialNoteEntity) {
+        viewModelScope.launch { dao.updateFinancialNote(note.copy(isDone = !note.isDone)) }
+    }
+
+    fun deleteFinancialNote(note: FinancialNoteEntity) {
+        viewModelScope.launch { dao.deleteFinancialNote(note) }
+    }
+
+    // ------------------------------------------------------------ قوانین حدس دسته‌بندی
+
+    fun saveRule(rule: CategoryRuleEntity, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            val clean = rule.copy(keyword = rule.keyword.trim())
+            if (clean.keyword.isEmpty() || clean.categoryId <= 0L) return@launch
+            if (clean.id == 0L) dao.insertCategoryRule(clean) else dao.updateCategoryRule(clean)
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    fun addRule(keyword: String, categoryId: Long) {
+        val clean = keyword.trim()
+        if (clean.isEmpty() || categoryId <= 0L) return
+        viewModelScope.launch {
+            val existing = dao.getAllCategoryRulesOnce()
+            val duplicate = existing.any {
+                it.keyword.trim() == clean && it.categoryId == categoryId
+            }
+            if (!duplicate) {
+                val nextPriority = (existing.maxOfOrNull { it.priority } ?: 0) + 1
+                dao.insertCategoryRule(
+                    CategoryRuleEntity(keyword = clean, categoryId = categoryId, priority = nextPriority, enabled = true)
                 )
             }
         }
     }
 
-    // ------------------------------------------------------------ دنگ و قرض
-
-    fun saveDebt(debt: DebtEntity) {
-        viewModelScope.launch {
-            if (debt.id == 0L) dao.insertDebt(debt) else dao.updateDebt(debt)
-        }
+    fun setRuleEnabled(rule: CategoryRuleEntity, enabled: Boolean) {
+        viewModelScope.launch { dao.updateCategoryRule(rule.copy(enabled = enabled)) }
     }
 
-    fun setDebtSettled(debt: DebtEntity, settled: Boolean) {
-        viewModelScope.launch { dao.updateDebt(debt.copy(settled = settled)) }
-    }
-
-    fun deleteDebt(debt: DebtEntity) {
-        viewModelScope.launch { dao.deleteDebt(debt) }
+    fun deleteRule(rule: CategoryRuleEntity) {
+        viewModelScope.launch { dao.deleteCategoryRule(rule) }
     }
 
     // ------------------------------------------------------------ میان‌برها
@@ -372,11 +537,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             categories = dao.getAllCategoriesOnce(),
             blocks = dao.getAllBlocksOnce(),
             installments = dao.getAllInstallmentsOnce(),
-            budgets = dao.getAllBudgetsOnce(),
+            budgets = dao.getAllMonthBudgetsOnce(),
             goals = dao.getAllGoalsOnce(),
-            debts = dao.getAllDebtsOnce(),
-            shortcuts = dao.getAllShortcutsOnce()
+            debts = dao.getAllDebtsOnce().map { normalizeDebt(it) },
+            shortcuts = dao.getAllShortcutsOnce(),
+            checks = dao.getAllChecksOnce(),
+            financialNotes = dao.getAllFinancialNotesOnce(),
+            budgetPlans = dao.getAllBudgetPlansOnce(),
+            categoryRules = dao.getAllCategoryRulesOnce()
         )
+    }
+
+    private fun normalizeDebt(debt: DebtEntity): DebtEntity {
+        // سازگاری با پشتیبان‌های قدیمی که ستون‌های جدید را ندارند
+        val credit = if (debt.direction == DebtDirection.OWED_TO_ME) true else debt.isCredit
+        val paid = when {
+            debt.settled && debt.paidAmount <= 0L -> debt.amount
+            else -> debt.paidAmount.coerceIn(0L, debt.amount)
+        }
+        val status = DebtAndCheckLogic.statusFor(debt.amount, paid)
+        return debt.copy(isCredit = credit, paidAmount = paid, status = status, settled = status == DebtStatus.SETTLED)
     }
 
     suspend fun restoreBackup(data: BackupData) = withContext(Dispatchers.IO) {
@@ -385,19 +565,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             dao.clearCategories()
             dao.clearBlocks()
             dao.clearInstallments()
-            dao.clearBudgets()
+            dao.clearMonthBudgets()
             dao.clearGoals()
             dao.clearDebts()
             dao.clearShortcuts()
+            dao.clearChecks()
+            dao.clearFinancialNotes()
+            dao.clearBudgetPlans()
+            dao.clearCategoryRules()
 
             if (data.categories.isNotEmpty()) dao.insertCategories(data.categories)
             if (data.transactions.isNotEmpty()) dao.insertTransactions(data.transactions)
             if (data.blocks.isNotEmpty()) dao.insertBlocks(data.blocks)
             if (data.installments.isNotEmpty()) dao.insertInstallments(data.installments)
-            if (data.budgets.isNotEmpty()) dao.insertBudgets(data.budgets)
+            if (data.budgets.isNotEmpty()) dao.insertMonthBudgets(data.budgets)
             if (data.goals.isNotEmpty()) dao.insertGoals(data.goals)
-            if (data.debts.isNotEmpty()) dao.insertDebts(data.debts)
+            if (data.debts.isNotEmpty()) dao.insertDebts(data.debts.map { normalizeDebt(it) })
             if (data.shortcuts.isNotEmpty()) dao.insertShortcuts(data.shortcuts)
+            if (data.checks.isNotEmpty()) dao.insertChecks(data.checks)
+            if (data.financialNotes.isNotEmpty()) dao.insertFinancialNotes(data.financialNotes)
+            if (data.budgetPlans.isNotEmpty()) dao.insertBudgetPlans(data.budgetPlans)
+            if (data.categoryRules.isNotEmpty()) dao.insertCategoryRules(data.categoryRules)
+        }
+        // اگر پشتیبان قدیمی قانونی نداشت، قوانین پیش‌فرض ساخته شوند
+        if (dao.countCategoryRules() == 0) {
+            val rules = com.jibyar.app.core.SmartCategoryMatcher.buildSeedRules(dao.getAllCategoriesOnce())
+            if (rules.isNotEmpty()) dao.insertCategoryRules(rules)
         }
         ReminderScheduler.ensureScheduled(app)
         Unit

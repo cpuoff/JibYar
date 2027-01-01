@@ -71,7 +71,8 @@ fun HomeScreen(
     onOpenTx: (TransactionEntity) -> Unit,
     onGoAdd: (categoryId: Long?) -> Unit,
     onGoSmsBlocks: () -> Unit,
-    onGoSmsAll: () -> Unit = onGoSmsBlocks
+    onGoSmsAll: () -> Unit = onGoSmsBlocks,
+    onGoSearch: () -> Unit = {}
 ) {
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
@@ -96,7 +97,21 @@ fun HomeScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
-        JibHeader()
+        JibHeader(
+            trailing = {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(JibColors.Surface)
+                        .border(1.dp, JibColors.Hairline, CircleShape)
+                        .clickable { onGoSearch() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    PhosphorIcon(icon = "magnifying_glass", size = 19.dp, tint = JibColors.TextPrimary)
+                }
+            }
+        )
 
         Spacer(Modifier.height(6.dp))
 

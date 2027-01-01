@@ -26,12 +26,16 @@ class Converters {
         CategoryEntity::class,
         SmsBlockEntity::class,
         InstallmentEntity::class,
+        MonthBudgetEntity::class,
         BudgetEntity::class,
         SavingsGoalEntity::class,
         DebtEntity::class,
+        CheckEntity::class,
+        FinancialNoteEntity::class,
+        CategoryRuleEntity::class,
         ShortcutEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -113,6 +117,41 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * مهاجرت نسخه‌ی 4 به 5 (نسخه‌ی 1.4.0): حفظ کامل داده‌های کاربر!
+         * - transactions: افزودن receiptPath (عکس رسید)
+         * - categories: افزودن parentId (زیردسته‌بندی)
+         * - debts: افزودن paidAmount / isCredit / dueTimestamp / status + پرکردن از روی داده‌ی قدیمی
+         * - جدول‌های جدید: checks، financial_notes، budget_plans، category_rules
+         * - انتقال بودجه‌های ماهانه‌ی قدیمی به budget_plans
+         * همه‌چیز با PRAGMA table_info و CREATE TABLE IF NOT EXISTS محافظت می‌شود.
+         */
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val statements = Migration4_5.plan(
+                    txColumns = tableColumns(db, "transactions"),
+                    categoryColumns = tableColumns(db, "categories"),
+                    debtColumns = tableColumns(db, "debts")
+                )
+                statements.forEach { db.execSQL(it) }
+            }
+        }
+
+        private fun tableColumns(db: SupportSQLiteDatabase, table: String): Set<String> {
+            val columns = mutableSetOf<String>()
+            try {
+                db.query("PRAGMA table_info($table)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIndex >= 0) cursor.getString(nameIndex)?.let { columns.add(it) }
+                    }
+                }
+            } catch (e: Exception) {
+                // جدول وجود ندارد؛ لیست خالی برمی‌گردد
+            }
+            return columns
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -120,7 +159,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "jibyar.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -351,7 +351,8 @@ fun JibHeader(
     title: String? = null,
     showBack: Boolean = false,
     onBack: () -> Unit = {},
-    subtitle: String? = null
+    subtitle: String? = null,
+    trailing: (@Composable () -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
@@ -382,10 +383,50 @@ fun JibHeader(
                 fontSize = 12.sp
             )
         }
-        if (showBack) {
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+        } else if (showBack) {
             Spacer(Modifier.width(8.dp))
             PocketBadge(40.dp)
         }
+    }
+}
+
+/** چیپ انتخاب/فیلتر قابل استفاده در همه‌ی صفحه‌ها (دارای حالت انتخاب‌شده) */
+@Composable
+fun JibChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    selectedColor: Color = JibColors.Accent,
+    icon: String? = null
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) selectedColor else JibColors.Surface)
+            .border(
+                1.dp,
+                if (selected) selectedColor.copy(alpha = 0.9f) else JibColors.Hairline,
+                RoundedCornerShape(50)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            PhosphorIcon(icon = icon, size = 13.dp, tint = if (selected) Color.White else JibColors.TextSecondary)
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(
+            text = text,
+            color = if (selected) Color.White else JibColors.TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1
+        )
     }
 }
 
@@ -438,7 +479,7 @@ fun CategoryCircle(
         CircleIcon(icon = category.icon, selected = selected, size = size, onClick = onClick)
         Spacer(Modifier.height(6.dp))
         Text(
-            text = category.name,
+            text = if (category.parentId != null) "↳ ${category.name}" else category.name,
             color = if (selected) JibColors.TextPrimary else JibColors.TextSecondary,
             fontSize = 12.sp,
             maxLines = 1,

@@ -34,6 +34,15 @@ data class JalaliDate(val year: Int, val month: Int, val day: Int) : Comparable<
     /** "شنبه ۱۰ دی ۱۴۰۵" */
     fun formatWithWeekday(): String = "${JalaliCalendar.weekdayName(this)} ${formatLong()}"
 
+    /** میلی‌ثانیه‌ی epoch برای این تاریخ در ساعت/دقیقه‌ی محلی (پیش‌فرض ۹ صبح) */
+    fun toMillis(hour: Int = 9, minute: Int = 0): Long {
+        val g = JalaliCalendar.toGregorian(this)
+        val cal = java.util.Calendar.getInstance()
+        cal.clear()
+        cal.set(g[0], g[1] - 1, g[2], hour, minute, 0)
+        return cal.timeInMillis
+    }
+
     /** "۱۰ دی" */
     fun formatDayMonth(): String = "${Persian.toFa(day.toString())} ${JalaliCalendar.monthName(month)}"
 

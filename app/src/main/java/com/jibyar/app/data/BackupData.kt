@@ -9,8 +9,13 @@ data class BackupData(
     val categories: List<CategoryEntity> = emptyList(),
     val blocks: List<SmsBlockEntity> = emptyList(),
     val installments: List<InstallmentEntity> = emptyList(),
-    val budgets: List<BudgetEntity> = emptyList(),
+    val budgets: List<MonthBudgetEntity> = emptyList(),
     val goals: List<SavingsGoalEntity> = emptyList(),
     val debts: List<DebtEntity> = emptyList(),
-    val shortcuts: List<ShortcutEntity> = emptyList()
+    val shortcuts: List<ShortcutEntity> = emptyList(),
+    // ---------- نسخه‌ی 1.4.0 ----------
+    val checks: List<CheckEntity> = emptyList(),
+    val financialNotes: List<FinancialNoteEntity> = emptyList(),
+    val budgetPlans: List<BudgetEntity> = emptyList(),
+    val categoryRules: List<CategoryRuleEntity> = emptyList()
 )

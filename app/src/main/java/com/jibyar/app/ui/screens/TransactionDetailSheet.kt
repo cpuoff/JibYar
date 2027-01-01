@@ -1,5 +1,8 @@
 package com.jibyar.app.ui.screens
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,9 +27,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import com.jibyar.app.data.ReceiptStore
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
 import com.jibyar.app.data.CategoryEntity
@@ -49,11 +60,15 @@ fun TransactionDetailSheet(
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
     onSetCategory: (Long) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRemoveReceipt: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val category = categories.firstOrNull { it.id == tx.categoryId }
+    val parentCategory = category?.parentId?.let { pid -> categories.firstOrNull { it.id == pid } }
+    val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
+    var showFullReceipt by remember { mutableStateOf(false) }
 
     val sign = when (tx.type) {
         TxType.INCOME -> "+"
@@ -108,6 +123,15 @@ fun TransactionDetailSheet(
                 )
             }
 
+            if (parentCategory != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "زیردسته‌ی «${parentCategory.name}»",
+                    color = JibColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+            }
+
             Spacer(Modifier.height(14.dp))
             Text("دسته‌بندی", color = JibColors.TextSecondary, fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
@@ -123,6 +147,62 @@ fun TransactionDetailSheet(
                             onClick = { onSetCategory(cat.id) }
                         )
                     }
+                }
+            }
+
+            // ---------- عکس رسید پیوست‌شده ----------
+            val receipt = tx.receiptPath
+            if (ReceiptStore.exists(context, receipt)) {
+                Spacer(Modifier.height(14.dp))
+                Text("عکس رسید", color = JibColors.TextSecondary, fontSize = 11.sp)
+                Spacer(Modifier.height(6.dp))
+                val receiptBitmap = remember(receipt) {
+                    try {
+                        BitmapFactory.decodeFile(ReceiptStore.fileFor(context, receipt!!).absolutePath)?.asImageBitmap()
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                if (receiptBitmap != null) {
+                    Image(
+                        bitmap = receiptBitmap,
+                        contentDescription = "عکس رسید",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(160.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { showFullReceipt = true }
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    if (receiptBitmap != null) {
+                        PillButton(
+                            text = "مشاهده‌ی اندازه‌ی کامل",
+                            onClick = { showFullReceipt = true },
+                            modifier = Modifier.weight(1f),
+                            background = JibColors.SurfaceHi,
+                            contentColor = JibColors.TextPrimary,
+                            borderColor = JibColors.Ring,
+                            height = 40.dp,
+                            fontSize = 11,
+                            bold = false
+                        )
+                    }
+                    PillButton(
+                        text = "حذف عکس",
+                        onClick = {
+                            onRemoveReceipt()
+                        },
+                        modifier = Modifier.weight(1f),
+                        background = JibColors.SurfaceHi,
+                        contentColor = JibColors.Expense,
+                        borderColor = JibColors.Expense.copy(alpha = 0.4f),
+                        height = 40.dp,
+                        fontSize = 11,
+                        bold = false
+                    )
                 }
             }
 
@@ -178,6 +258,37 @@ fun TransactionDetailSheet(
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 TextButton(onClick = { confirmDelete = true }) {
                     Text("حذف تراکنش", color = JibColors.TextSecondary, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+
+    if (showFullReceipt && tx.receiptPath != null) {
+        val fullBitmap = remember(tx.receiptPath) {
+            try {
+                BitmapFactory.decodeFile(ReceiptStore.fileFor(context, tx.receiptPath!!).absolutePath)?.asImageBitmap()
+            } catch (e: Exception) {
+                null
+            }
+        }
+        if (fullBitmap != null) {
+            Dialog(onDismissRequest = { showFullReceipt = false }) {
+                Surface(shape = RoundedCornerShape(20.dp), color = JibColors.SurfaceHi) {
+                    Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Image(
+                            bitmap = fullBitmap,
+                            contentDescription = "عکس رسید",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(420.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        TextButton(onClick = { showFullReceipt = false }) {
+                            Text("بستن", color = JibColors.AccentSoft, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }

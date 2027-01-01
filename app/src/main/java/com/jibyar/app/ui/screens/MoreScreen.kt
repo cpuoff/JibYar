@@ -1,7 +1,6 @@
 package com.jibyar.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,17 +19,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jibyar.app.ui.components.CircleIcon
 import com.jibyar.app.ui.components.JibHeader
+import com.jibyar.app.ui.components.JibText as Text
 import com.jibyar.app.ui.theme.JibColors
 
 private data class MoreItem(val title: String, val icon: String, val route: String)
 
+/** ۱۲ آیتم در ۳ ردیف ۴تایی — شبکه‌ی متقارن با آیکون‌های Phosphor Duotone */
 private val moreItems = listOf(
     MoreItem("بلوک‌های پیامک", "envelope", "sms_blocks"),
+    MoreItem("پیامک‌های شناسایی‌شده", "envelope_open", "sms_all"),
     MoreItem("سررسیدها", "calendar", "installments"),
-    MoreItem("بودجه", "target", "budget"),
-    MoreItem("دنگ و قرض", "handshake", "debts"),
+    MoreItem("بودجه‌بندی", "target", "budgets"),
+    MoreItem("طلب و بدهی", "handshake", "debts"),
+    MoreItem("چک و یادداشت", "seal_check", "checks"),
+    MoreItem("جستجو", "magnifying_glass", "search"),
+    MoreItem("قوانین خودکار", "magic_wand", "rules"),
     MoreItem("نمودارها و آمار", "chart_bar", "charts"),
-    MoreItem("پشتیبان", "floppy_disk", "backup"),
+    MoreItem("پشتیبان و خروجی اکسل", "floppy_disk", "backup"),
     MoreItem("قفل", "lock", "lock"),
     MoreItem("راهنما", "question", "guide")
 )

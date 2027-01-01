@@ -228,6 +228,15 @@ private fun MonthlyAnalytics(
     val totalIncome = dailyIncome.sum()
     val totalCount = dailyCount.sum()
 
+    // ---------- مقایسه با ماه قبل (Month-over-Month) و تراز دخل‌وخرج ----------
+    val prevDate = remember(year, month) { JalaliDate(year, month, 1).plusMonths(-1) }
+    val prevMonthKey = prevDate.monthKey()
+    val prevMonthTx = remember(transactions, prevMonthKey) {
+        transactions.filter { it.dateJalali.startsWith(prevMonthKey) }
+    }
+    val prevExpense = remember(prevMonthTx) { prevMonthTx.filter { it.type == TxType.EXPENSE }.sumOf { it.amount } }
+    val prevIncome = remember(prevMonthTx) { prevMonthTx.filter { it.type == TxType.INCOME }.sumOf { it.amount } }
+
     val slices = remember(monthTx, categories) {
         val catMap = categories.associateBy { it.id }
         val grouped = monthTx.filter { it.type == TxType.EXPENSE }.groupBy { it.categoryId ?: 0L }
@@ -314,6 +323,63 @@ private fun MonthlyAnalytics(
 
     Spacer(Modifier.height(16.dp))
 
+    // ---------- مقایسه با ماه قبل (MoM) ----------
+    SectionTitle("مقایسه با ماه قبل")
+    Spacer(Modifier.height(8.dp))
+    JibCard(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                text = "${JalaliCalendar.monthName(month)} $year در برابر ${prevDate.formatMonthYear()}",
+                color = JibColors.TextSecondary,
+                fontSize = 11.sp
+            )
+            MomRow(
+                label = "برداشت",
+                current = totalExpense,
+                previous = prevExpense,
+                goodWhenHigher = false
+            )
+            MomRow(
+                label = "واریز",
+                current = totalIncome,
+                previous = prevIncome,
+                goodWhenHigher = true
+            )
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+
+    // ---------- تراز دخل‌وخرج و نرخ پس‌انداز ----------
+    val netBalance = totalIncome - totalExpense
+    val savingsRate = if (totalIncome > 0L) (netBalance.toDouble() / totalIncome.toDouble() * 100.0) else null
+    SectionTitle("تراز دخل‌وخرج")
+    Spacer(Modifier.height(8.dp))
+    JibCard(modifier = Modifier.fillMaxWidth(), color = JibColors.Surface) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BalanceRow("درآمد کل ماه", Persian.moneyT(totalIncome), JibColors.Income)
+            BalanceRow("هزینه کل ماه", Persian.moneyT(totalExpense), JibColors.Expense)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(JibColors.Hairline))
+            BalanceRow(
+                label = if (netBalance >= 0) "تراز (سود)" else "تراز (کسری)",
+                value = (if (netBalance >= 0) "+" else "−") + Persian.moneyT(kotlin.math.abs(netBalance)),
+                color = if (netBalance >= 0) JibColors.Income else JibColors.Expense,
+                bold = true
+            )
+            BalanceRow(
+                label = "نرخ پس‌انداز",
+                value = if (savingsRate == null) "—" else {
+                    val rounded = kotlin.math.round(savingsRate * 10) / 10
+                    "$rounded٪"
+                },
+                color = if (savingsRate != null && savingsRate >= 0) JibColors.AccentSoft else JibColors.Warning,
+                bold = true
+            )
+        }
+    }
+
+    Spacer(Modifier.height(16.dp))
+
     // ---------- کارت‌های رکورد ----------
     SectionTitle("رکوردها")
     Spacer(Modifier.height(8.dp))
@@ -338,6 +404,56 @@ private fun MonthlyAnalytics(
         fontSize = 11.sp,
         lineHeight = 18.sp
     )
+}
+
+@Composable
+private fun MomRow(
+    label: String,
+    current: Long,
+    previous: Long,
+    goodWhenHigher: Boolean
+) {
+    val diff = current - previous
+    val changeColor = when {
+        diff == 0L -> JibColors.TextSecondary
+        (diff > 0L) == goodWhenHigher -> JibColors.Income
+        else -> JibColors.Expense
+    }
+    val changeText = when {
+        previous == 0L && current == 0L -> "0٪"
+        previous == 0L -> "جدید"
+        else -> {
+            val pct = diff.toDouble() / previous.toDouble() * 100.0
+            val rounded = kotlin.math.round(pct * 10.0) / 10.0
+            val sign = if (rounded > 0) "+" else ""
+            "$sign$rounded٪"
+        }
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = JibColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(changeText, color = changeColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = "این ماه: ${Persian.moneyT(current)} • ماه قبل: ${Persian.moneyT(previous)}",
+            color = JibColors.TextSecondary,
+            fontSize = 11.sp
+        )
+    }
+}
+
+@Composable
+private fun BalanceRow(label: String, value: String, color: Color, bold: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = JibColors.TextSecondary, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(
+            text = value,
+            color = color,
+            fontSize = if (bold) 14.sp else 13.sp,
+            fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Bold
+        )
+    }
 }
 
 private fun monthlyCountCard(counts: IntArray, days: Int): StatCardData {

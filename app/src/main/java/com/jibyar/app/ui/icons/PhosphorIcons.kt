@@ -95,7 +95,15 @@ object PhosphorIcons {
         "plus" to R.drawable.ic_ph_plus,
         "check" to R.drawable.ic_ph_check,
         "caret_down" to R.drawable.ic_ph_caret_down,
-        "arrow_right" to R.drawable.ic_ph_arrow_right
+        "arrow_right" to R.drawable.ic_ph_arrow_right,
+        // آیکون‌های جدید نسخه‌ی 1.4.0
+        "magnifying_glass" to R.drawable.ic_ph_magnifying_glass,
+        "note" to R.drawable.ic_ph_note,
+        "seal_check" to R.drawable.ic_ph_seal_check,
+        "image" to R.drawable.ic_ph_image,
+        "magic_wand" to R.drawable.ic_ph_magic_wand,
+        "bell" to R.drawable.ic_ph_bell,
+        "x" to R.drawable.ic_ph_x
     )
 
     /** ایموجی‌های نسخه‌های قبلی → کلید آیکون Phosphor متناظر */

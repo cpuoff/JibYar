@@ -1,5 +1,9 @@
 package com.jibyar.app.ui.screens
 
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,7 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -41,6 +48,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
+import com.jibyar.app.core.SmartCategoryMatcher
+import com.jibyar.app.data.ReceiptStore
 import com.jibyar.app.data.ShortcutEntity
 import com.jibyar.app.data.TransactionEntity
 import com.jibyar.app.data.TxType
@@ -70,6 +79,8 @@ fun AddTransactionScreen(
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val shortcuts by vm.shortcuts.collectAsStateWithLifecycle()
+    val rules by vm.categoryRules.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     val editing = txId > 0L
 
@@ -85,8 +96,24 @@ fun AddTransactionScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var showManageCategories by remember { mutableStateOf(false) }
+    var receiptPath by remember { mutableStateOf<String?>(null) }
 
     val original = remember(txId, transactions) { transactions.firstOrNull { it.id == txId } }
+
+    val receiptLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val saved = ReceiptStore.saveFromUri(context, uri)
+            if (saved != null) {
+                val prev = receiptPath
+                if (prev != null && (original == null || prev != original.receiptPath)) {
+                    ReceiptStore.delete(context, prev)
+                }
+                receiptPath = saved
+            }
+        }
+    }
 
     LaunchedEffect(txId, original, categoryArg) {
         if (editing) {
@@ -97,11 +124,17 @@ fun AddTransactionScreen(
                 note = original.note
                 date = JalaliDate.fromIso(original.dateJalali) ?: JalaliDate.today()
                 categoryId = original.categoryId
+                receiptPath = original.receiptPath
             }
         } else if (loadedKey != 0L) {
             loadedKey = 0L
             if (categoryArg > 0L) categoryId = categoryArg
         }
+    }
+
+    // پیشنهاد هوشمند دسته‌بندی بر اساس قوانین آفلاین
+    val smartSuggestion = remember(note, rules, categories) {
+        if (note.isBlank()) null else SmartCategoryMatcher.suggest(note, rules, categories)
     }
 
     fun save(alsoShortcut: Boolean) {
@@ -127,9 +160,15 @@ fun AddTransactionScreen(
             rawSms = original?.rawSms,
             blockName = original?.blockName,
             balanceAfter = original?.balanceAfter,
-            deletedAt = original?.deletedAt
+            deletedAt = original?.deletedAt,
+            receiptPath = receiptPath
         )
         vm.saveTransaction(tx) {
+            // اگر عکس رسید عوض/حذف شده، فایل قبلی پاک شود
+            val oldReceipt = original?.receiptPath
+            if (editing && oldReceipt != null && oldReceipt != receiptPath) {
+                ReceiptStore.delete(context, oldReceipt)
+            }
             if (alsoShortcut) {
                 vm.saveShortcut(
                     ShortcutEntity(
@@ -149,6 +188,7 @@ fun AddTransactionScreen(
                 note = ""
                 date = JalaliDate.today()
                 categoryId = null
+                receiptPath = null
                 onSaved()
             }
         }
@@ -243,6 +283,84 @@ fun AddTransactionScreen(
 
         JalaliDateRow(date = date, onChange = { date = it })
 
+        Spacer(Modifier.height(14.dp))
+
+        // ---------- پیوست عکس رسید (محلی و خصوصی) ----------
+        SectionTitle(text = "عکس رسید (اختیاری)")
+        Spacer(Modifier.height(8.dp))
+        val hasReceipt = receiptPath != null && ReceiptStore.exists(context, receiptPath)
+        if (hasReceipt) {
+            val bitmap = remember(receiptPath) {
+                try {
+                    BitmapFactory.decodeFile(ReceiptStore.fileFor(context, receiptPath!!).absolutePath)?.asImageBitmap()
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = "عکس رسید",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(170.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(1.dp, JibColors.Hairline, RoundedCornerShape(16.dp))
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                PillButton(
+                    text = "تغییر عکس",
+                    onClick = { receiptLauncher.launch("image/*") },
+                    modifier = Modifier.weight(1f),
+                    background = JibColors.SurfaceHi,
+                    contentColor = JibColors.TextPrimary,
+                    borderColor = JibColors.Ring,
+                    height = 42.dp,
+                    fontSize = 12,
+                    bold = false
+                )
+                PillButton(
+                    text = "حذف عکس",
+                    onClick = {
+                        val prev = receiptPath
+                        if (prev != null && (original == null || prev != original.receiptPath)) {
+                            ReceiptStore.delete(context, prev)
+                        }
+                        receiptPath = null
+                    },
+                    modifier = Modifier.weight(1f),
+                    background = JibColors.SurfaceHi,
+                    contentColor = JibColors.Expense,
+                    borderColor = JibColors.Expense.copy(alpha = 0.4f),
+                    height = 42.dp,
+                    fontSize = 12,
+                    bold = false
+                )
+            }
+        } else {
+            PillButton(
+                text = "پیوست عکس رسید از گالری",
+                onClick = { receiptLauncher.launch("image/*") },
+                modifier = Modifier.fillMaxWidth(),
+                background = JibColors.SurfaceHi,
+                contentColor = JibColors.TextPrimary,
+                borderColor = JibColors.Ring,
+                height = 44.dp,
+                fontSize = 13,
+                bold = false
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "عکس فقط داخل حافظه‌ی خصوصی همین گوشی فشرده و نگه داشته می‌شود و جایی فرستاده نمی‌شود.",
+                color = JibColors.TextSecondary,
+                fontSize = 10.sp,
+                lineHeight = 16.sp
+            )
+        }
+
         Spacer(Modifier.height(18.dp))
 
         SectionTitle(
@@ -263,6 +381,31 @@ fun AddTransactionScreen(
             }
         )
         Spacer(Modifier.height(12.dp))
+
+        // ---------- پیشنهاد هوشمند دسته ----------
+        if (smartSuggestion != null && categoryId != smartSuggestion.id) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(JibColors.Accent.copy(alpha = 0.14f))
+                    .border(1.dp, JibColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                    .clickable { categoryId = smartSuggestion.id }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PhosphorIcon(icon = "magic_wand", size = 17.dp, tint = JibColors.AccentSoft)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "پیشنهاد هوشمند: ${smartSuggestion.name} — بزن تا انتخاب شود",
+                    color = JibColors.AccentSoft,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+        }
 
         if (categories.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

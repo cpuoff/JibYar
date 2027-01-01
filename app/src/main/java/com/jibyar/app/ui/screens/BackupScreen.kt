@@ -4,6 +4,8 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -29,12 +32,14 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.gson.Gson
 import com.google.gson.GsonBuilder
+import com.jibyar.app.core.CsvExporter
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
 import com.jibyar.app.data.BackupData
 import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.ConfirmDialog
 import com.jibyar.app.ui.components.JibCard
+import com.jibyar.app.ui.components.JibChip
 import com.jibyar.app.ui.components.JibHeader
 import com.jibyar.app.ui.components.PillButton
 import com.jibyar.app.ui.components.SectionTitle
@@ -44,22 +49,96 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val transactions by vm.transactions.collectAsStateWithLifecycle()
+    val allTransactions by vm.allTransactions.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val blocks by vm.blocks.collectAsStateWithLifecycle()
     val installments by vm.installments.collectAsStateWithLifecycle()
     val debts by vm.debts.collectAsStateWithLifecycle()
+    val budgetPlans by vm.budgetPlans.collectAsStateWithLifecycle()
+    val checks by vm.checks.collectAsStateWithLifecycle()
+    val financialNotes by vm.financialNotes.collectAsStateWithLifecycle()
 
     var status by remember { mutableStateOf<String?>(null) }
     var pendingImport by remember { mutableStateOf<BackupData?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var csvPeriod by remember { mutableStateOf(0) }
 
     val gson: Gson = remember { GsonBuilder().setPrettyPrinting().create() }
+
+    val csvOptions = listOf("ماه جاری", "سال جاری", "همه‌ی فعال‌ها", "شامل حذف‌شده‌ها")
+
+    fun buildCsv(): Pair<String, String> {
+        val today = JalaliDate.today()
+        val all = allTransactions
+        val monthPrefix = today.monthKey()
+        val yearPrefix = today.year.toString().padStart(4, '0') + "-"
+        val result: Triple<List<com.jibyar.app.data.TransactionEntity>, Boolean, String> = when (csvPeriod) {
+            0 -> Triple(all.filter { it.deletedAt == null && it.dateJalali.startsWith(monthPrefix) }, false, "mah-$monthPrefix")
+            1 -> Triple(all.filter { it.deletedAt == null && it.dateJalali.startsWith(yearPrefix) }, false, "sal-${today.year}")
+            2 -> Triple(all.filter { it.deletedAt == null }, false, "hame")
+            else -> Triple(all, true, "ba-hazfshode")
+        }
+        val csvText = CsvExporter.export(result.first, categories, result.second)
+        return csvText to "jibyar-${result.third}.csv"
+    }
+
+    val createCsvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                try {
+                    val (csvText, _) = buildCsv()
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(csvText.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                    status = "فایل اکسل (CSV) ذخیره شد ✓"
+                } catch (e: Exception) {
+                    status = "ذخیره‌ی فایل CSV ناموفق بود: ${e.message}"
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
+    fun shareCsv() {
+        scope.launch {
+            busy = true
+            try {
+                val (csvText, fileName) = buildCsv()
+                val file = withContext(Dispatchers.IO) {
+                    val dir = File(context.cacheDir, "shared").apply { mkdirs() }
+                    val target = File(dir, fileName)
+                    target.writeBytes(csvText.toByteArray(Charsets.UTF_8))
+                    target
+                }
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/csv"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, fileName)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(sendIntent, "اشتراک‌گذاری خروجی اکسل"))
+                status = "فایل CSV آماده‌ی اشتراک‌گذاری شد."
+            } catch (e: Exception) {
+                status = "ساخت فایل CSV ناموفق بود: ${e.message}"
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     val createDocumentLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -170,6 +249,9 @@ fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
                 BackupStatRow("بلوک‌های پیامک", blocks.size)
                 BackupStatRow("سررسیدها", installments.size)
                 BackupStatRow("دنگ و قرض", debts.size)
+                BackupStatRow("بودجه‌ها", budgetPlans.size)
+                BackupStatRow("چک‌ها", checks.size)
+                BackupStatRow("یادداشت‌های مالی", financialNotes.size)
             }
         }
 
@@ -193,6 +275,58 @@ fun BackupScreen(vm: MainViewModel, onBack: () -> Unit) {
         PillButton(
             text = "اشتراک‌گذاری فایل پشتیبان",
             onClick = { if (!busy) shareBackup() },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+            background = JibColors.SurfaceHi,
+            contentColor = JibColors.TextPrimary,
+            borderColor = JibColors.Ring,
+            height = 46.dp,
+            fontSize = 13,
+            bold = false
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        // ---------- خروجی اکسل / CSV (نسخه‌ی 1.4.0) ----------
+        SectionTitle("خروجی اکسل (CSV)")
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "فایل CSV با UTF-8 BOM ساخته می‌شود تا Excel و Google Sheets متن فارسی را درست باز کنند. " +
+                "ستون‌ها: تاریخ شمسی، ساعت، نوع، مبلغ، مانده حساب، دسته، زیردسته، بلوک/سرشماره، یادداشت، وضعیت.",
+            color = JibColors.TextSecondary,
+            fontSize = 11.sp,
+            lineHeight = 18.sp
+        )
+        Spacer(Modifier.height(8.dp))
+        FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+            csvOptions.forEachIndexed { index, label ->
+                JibChip(
+                    text = label,
+                    selected = csvPeriod == index,
+                    onClick = { csvPeriod = index }
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        PillButton(
+            text = if (busy) "لطفاً صبر کن…" else "ذخیره‌ی فایل اکسل (CSV)",
+            onClick = {
+                if (!busy) {
+                    val (_, fileName) = buildCsv()
+                    createCsvLauncher.launch(fileName)
+                }
+            },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+            background = JibColors.Income,
+            contentColor = Color(0xFF12251B),
+            height = 46.dp,
+            fontSize = 13
+        )
+        Spacer(Modifier.height(8.dp))
+        PillButton(
+            text = "اشتراک‌گذاری خروجی اکسل",
+            onClick = { if (!busy) shareCsv() },
             enabled = !busy,
             modifier = Modifier.fillMaxWidth(),
             background = JibColors.SurfaceHi,

@@ -60,11 +60,15 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.jibyar.app.R
 import com.jibyar.app.data.Prefs
+import com.jibyar.app.data.ReceiptStore
+import com.jibyar.app.ui.screens.ChecksScreen
+import com.jibyar.app.ui.screens.SearchScreen
+import com.jibyar.app.ui.screens.RulesScreen
 import com.jibyar.app.ui.screens.TransactionDetailSheet
 import com.jibyar.app.ui.screens.AddTransactionScreen
 import com.jibyar.app.ui.screens.AnalyticsScreen
 import com.jibyar.app.ui.screens.BackupScreen
-import com.jibyar.app.ui.screens.BudgetGoalsScreen
+import com.jibyar.app.ui.screens.BudgetsScreen
 import com.jibyar.app.ui.screens.DebtsScreen
 import com.jibyar.app.ui.screens.GuideScreen
 import com.jibyar.app.ui.screens.HomeScreen
@@ -182,7 +186,8 @@ fun AppRoot(
                             }
                         },
                         onGoSmsBlocks = { navController.navigate("sms_blocks") },
-                        onGoSmsAll = { navController.navigate("sms_all") }
+                        onGoSmsAll = { navController.navigate("sms_all") },
+                        onGoSearch = { navController.navigate("search") }
                     )
                 }
 
@@ -233,7 +238,8 @@ fun AppRoot(
                 composable("sms_all") {
                     SmsTransactionsScreen(
                         vm = vm,
-                        onBack = { navController.popBackStack() }
+                        onBack = { navController.popBackStack() },
+                        onGoSearch = { navController.navigate("search") }
                     )
                 }
 
@@ -253,12 +259,32 @@ fun AppRoot(
                     InstallmentsScreen(vm = vm, onBack = { navController.popBackStack() })
                 }
 
+                composable("budgets") {
+                    BudgetsScreen(vm = vm, onBack = { navController.popBackStack() })
+                }
+
                 composable("budget") {
-                    BudgetGoalsScreen(vm = vm, onBack = { navController.popBackStack() })
+                    BudgetsScreen(vm = vm, onBack = { navController.popBackStack() })
                 }
 
                 composable("debts") {
                     DebtsScreen(vm = vm, onBack = { navController.popBackStack() })
+                }
+
+                composable("checks") {
+                    ChecksScreen(vm = vm, onBack = { navController.popBackStack() })
+                }
+
+                composable("search") {
+                    SearchScreen(
+                        vm = vm,
+                        onBack = { navController.popBackStack() },
+                        onOpenTx = { tx -> detailTxId = tx.id }
+                    )
+                }
+
+                composable("rules") {
+                    RulesScreen(vm = vm, onBack = { navController.popBackStack() })
                 }
 
                 composable("backup") {
@@ -287,6 +313,11 @@ fun AppRoot(
                     navController.navigate("add?txId=${detailTx.id}") { launchSingleTop = true }
                 },
                 onSetCategory = { categoryId -> vm.categorizeTransaction(detailTx, categoryId) },
+                onRemoveReceipt = {
+                    val oldPath = detailTx.receiptPath
+                    vm.updateTransaction(detailTx.copy(receiptPath = null))
+                    ReceiptStore.delete(context, oldPath)
+                },
                 onDelete = {
                     // تراکنش‌های پیامکی نرم حذف می‌شوند تا از «حذف‌شده» قابل بازگردانی باشند؛
                     // تراکنش‌های دستی مثل قبل برای همیشه حذف می‌شوند.

@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,16 +42,17 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jibyar.app.data.CategoryEntity
 import com.jibyar.app.ui.MainViewModel
+import com.jibyar.app.ui.components.JibText as Text
 import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
 
 /**
- * پنجره‌ی جمع‌وجور «مدیریت دسته‌ها»:
- * - مرتب‌سازی با دکمه‌های «بالا» / «پایین» (ذخیره‌ی فوری sortOrder در Room)
- * - حذف هر دسته با تأیید (تراکنش‌های آن بدون دسته می‌شوند)
- * - افزودن سریع دسته‌ی جدید با انتخاب آیکون Phosphor Duotone
+ * پنجره‌ی «مدیریت دسته‌ها» نسخه‌ی 1.4.0:
+ * - زیردسته‌بندی نامحدود: هنگام ساخت دسته می‌توانی والد انتخاب کنی؛ زیردسته‌ها با ↳ و تو رفتگی نمایش داده می‌شوند
+ * - مرتب‌سازی با بالا/پایین، حذف با تأیید (زیردسته‌های والد آزاد می‌شوند و تراکنش‌ها حفظ می‌شوند)
+ * - دسته‌های مسطح قبلی صددرصد دست‌نخورده می‌مانند
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CategoryManagerSheet(
     vm: MainViewModel,
@@ -58,10 +60,14 @@ fun CategoryManagerSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val categoryMap = remember(categories) { categories.associateBy { it.id } }
     var deleteTarget by remember { mutableStateOf<CategoryEntity?>(null) }
     var newName by remember { mutableStateOf("") }
     var newIcon by remember { mutableStateOf("sparkle") }
+    var newParentId by remember { mutableStateOf<Long?>(null) }
     var showEmoji by remember { mutableStateOf(false) }
+
+    val orderedRows = remember(categories) { flattenTree(categories) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -96,7 +102,7 @@ fun CategoryManagerSheet(
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "ترتیب دلخواهت را با «بالا» و «پایین» مرتب کن؛ همین ترتیب در خانه و «ثبت» نمایش داده می‌شود.",
+                text = "ترتیب دلخواهت را با «بالا» و «پایین» مرتب کن؛ زیردسته‌ها با ↳ مشخص می‌شوند و می‌توانی زیر هر دسته‌ی دیگری زیردسته بسازی.",
                 color = JibColors.TextSecondary,
                 fontSize = 11.sp,
                 lineHeight = 18.sp
@@ -110,15 +116,20 @@ fun CategoryManagerSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 340.dp)
+                        .heightIn(max = 300.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    categories.forEachIndexed { index, category ->
+                    orderedRows.forEachIndexed { index, row ->
+                        val category = row.first
+                        val depth = row.second
+                        val parentName = category.parentId?.let { categoryMap[it]?.name }
                         CategoryManageRow(
                             category = category,
+                            depth = depth,
+                            parentName = parentName,
                             canMoveUp = index > 0,
-                            canMoveDown = index < categories.size - 1,
+                            canMoveDown = index < orderedRows.size - 1,
                             onMoveUp = { vm.moveCategory(category, -1) },
                             onMoveDown = { vm.moveCategory(category, +1) },
                             onDelete = { deleteTarget = category }
@@ -163,8 +174,9 @@ fun CategoryManagerSheet(
                     text = "افزودن",
                     onClick = {
                         if (newName.isNotBlank()) {
-                            vm.addCategory(newName, newIcon)
+                            vm.addCategory(newName, newIcon, newParentId)
                             newName = ""
+                            newParentId = null
                             showEmoji = false
                         }
                     },
@@ -174,6 +186,27 @@ fun CategoryManagerSheet(
                     modifier = Modifier.width(78.dp)
                 )
             }
+
+            // ---------- انتخاب والد (زیردسته) ----------
+            Spacer(Modifier.height(10.dp))
+            Text("والد (اختیاری) — اگر انتخاب کنی، دسته‌ی جدید زیردسته‌ی آن می‌شود", color = JibColors.TextSecondary, fontSize = 10.sp)
+            Spacer(Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                JibChip(
+                    text = "دسته‌ی اصلی (بدون والد)",
+                    selected = newParentId == null,
+                    onClick = { newParentId = null }
+                )
+                categories.forEach { cat ->
+                    val parent = cat.parentId?.let { categoryMap[it] }
+                    JibChip(
+                        text = if (parent != null) "↳ ${cat.name}" else cat.name,
+                        selected = newParentId == cat.id,
+                        onClick = { newParentId = if (newParentId == cat.id) null else cat.id }
+                    )
+                }
+            }
+
             if (showEmoji) {
                 Spacer(Modifier.height(8.dp))
                 CategoryIconGrid(selected = newIcon, onSelect = {
@@ -186,9 +219,13 @@ fun CategoryManagerSheet(
 
     val target = deleteTarget
     if (target != null) {
+        val hasChildren = categories.any { it.parentId == target.id }
         ConfirmDialog(
             title = "حذف دسته",
-            text = "دسته‌ی «${target.name}» حذف شود؟ تراکنش‌های ثبت‌شده با این دسته باقی می‌مانند و فقط «بدون دسته» می‌شوند.",
+            text = if (hasChildren)
+                "دسته‌ی «${target.name}» حذف شود؟ زیردسته‌های آن به دسته‌ی اصلی تبدیل می‌شوند و تراکنش‌های ثبت‌شده‌ی این دسته باقی می‌مانند و فقط «بدون دسته» می‌شوند."
+            else
+                "دسته‌ی «${target.name}» حذف شود؟ تراکنش‌های ثبت‌شده با این دسته باقی می‌مانند و فقط «بدون دسته» می‌شوند.",
             confirmText = "حذف",
             confirmColor = JibColors.Expense,
             onConfirm = {
@@ -200,9 +237,31 @@ fun CategoryManagerSheet(
     }
 }
 
+/** فهرست نمایشی سلسله‌مراتبی: (دسته، عمق) — والدها قبل از فرزندان */
+private fun flattenTree(categories: List<CategoryEntity>): List<Pair<CategoryEntity, Int>> {
+    val ids = categories.map { it.id }.toSet()
+    val childrenByParent = categories
+        .filter { it.parentId != null && it.parentId in ids }
+        .groupBy { it.parentId }
+    val result = mutableListOf<Pair<CategoryEntity, Int>>()
+    val visited = mutableSetOf<Long>()
+
+    fun visit(category: CategoryEntity, depth: Int) {
+        if (!visited.add(category.id)) return
+        result.add(category to depth)
+        childrenByParent[category.id]?.forEach { child -> visit(child, depth + 1) }
+    }
+
+    categories.filter { it.parentId == null || it.parentId !in ids }.forEach { visit(it, 0) }
+    categories.forEach { if (it.id !in visited) visit(it, 0) }
+    return result
+}
+
 @Composable
 private fun CategoryManageRow(
     category: CategoryEntity,
+    depth: Int,
+    parentName: String?,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
     onMoveUp: () -> Unit,
@@ -212,23 +271,38 @@ private fun CategoryManageRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(start = (depth * 14).dp)
             .clip(RoundedCornerShape(16.dp))
             .background(JibColors.SurfaceHi)
-            .border(1.dp, JibColors.Hairline, RoundedCornerShape(16.dp))
+            .border(
+                1.dp,
+                if (depth > 0) JibColors.Ring else JibColors.Hairline,
+                RoundedCornerShape(16.dp)
+            )
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         CircleIcon(icon = category.icon, size = 38.dp, iconSize = 17)
         Spacer(Modifier.width(8.dp))
-        Text(
-            text = category.name,
-            color = JibColors.TextPrimary,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = if (depth > 0) "↳ ${category.name}" else category.name,
+                color = JibColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (parentName != null) {
+                Text(
+                    text = "زیردسته‌ی $parentName",
+                    color = JibColors.TextSecondary,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
         MoveButton("↑ بالا", enabled = canMoveUp, description = "انتقال ${category.name} به بالا", onClick = onMoveUp)
         Spacer(Modifier.width(4.dp))
         MoveButton("↓ پایین", enabled = canMoveDown, description = "انتقال ${category.name} به پایین", onClick = onMoveDown)

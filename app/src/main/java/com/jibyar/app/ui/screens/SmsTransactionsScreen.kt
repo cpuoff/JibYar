@@ -46,6 +46,7 @@ import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
 import com.jibyar.app.core.SmsRecognizedFilter
 import com.jibyar.app.core.SmsTxFilter
+import com.jibyar.app.core.SmartCategoryMatcher
 import com.jibyar.app.data.CategoryEntity
 import com.jibyar.app.data.TransactionEntity
 import com.jibyar.app.data.TxType
@@ -58,6 +59,7 @@ import com.jibyar.app.ui.components.EmptyText
 import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibHeader
 import com.jibyar.app.ui.components.JibText as Text
+import com.jibyar.app.ui.components.JibTextField
 import com.jibyar.app.ui.components.PillButton
 import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
@@ -74,12 +76,14 @@ import kotlinx.coroutines.delay
 @Composable
 fun SmsTransactionsScreen(
     vm: MainViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onGoSearch: () -> Unit = {}
 ) {
     // برای دیدار تراکنش‌های حذف‌شده از جریان کامل استفاده می‌کنیم؛ همه‌ی فیلترها و شمارش‌ها
     // خودشان حذف‌شده‌ها را طبق قاعده‌ی SmsRecognizedFilter کنار می‌گذارند یا نشان می‌دهند.
     val allTransactions by vm.allTransactions.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val rules by vm.categoryRules.collectAsStateWithLifecycle()
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
 
     var filter by remember { mutableStateOf(SmsTxFilter.ALL) }
@@ -119,7 +123,24 @@ fun SmsTransactionsScreen(
     ) {
         item(key = "header") {
             Column {
-                JibHeader(title = "پیامک‌های شناسایی‌شده", showBack = true, onBack = onBack)
+                JibHeader(
+                    title = "پیامک‌های شناسایی‌شده",
+                    showBack = true,
+                    onBack = onBack,
+                    trailing = {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(JibColors.Surface)
+                                .border(1.dp, JibColors.Hairline, RoundedCornerShape(50))
+                                .clickable { onGoSearch() }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PhosphorIcon(icon = "magnifying_glass", size = 16.dp, tint = JibColors.TextPrimary)
+                        }
+                    }
+                )
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "همه‌ی تراکنش‌هایی که از پیامک‌های بانکی شناسایی شده‌اند — دسته‌بندی‌شده و دسته‌بندی‌نشده — " +
@@ -232,9 +253,20 @@ fun SmsTransactionsScreen(
             }
         } else {
             items(items = shown, key = { it.id }) { tx ->
+                val suggestion = remember(tx.id, tx.categoryId, tx.rawSms, tx.note, rules, categories) {
+                    if (tx.categoryId == null && !tx.isDeleted) {
+                        SmartCategoryMatcher.suggest(
+                            SmartCategoryMatcher.matchText(tx.note, tx.rawSms, tx.blockName),
+                            rules,
+                            categories
+                        )
+                    } else null
+                }
                 SmsTxCard(
                     tx = tx,
                     category = tx.categoryId?.let { categoryMap[it] },
+                    suggestedCategory = suggestion,
+                    onAcceptSuggestion = { suggestion?.let { vm.categorizeTransaction(tx, it.id) } },
                     expanded = expandedId == tx.id,
                     onToggleExpand = { expandedId = if (expandedId == tx.id) null else tx.id },
                     onCategorize = { pickerTxId = tx.id },
@@ -257,7 +289,9 @@ fun SmsTransactionsScreen(
         CategoryPickerSheet(
             tx = pickerTx,
             categories = categories,
+            rules = rules,
             onDismiss = { pickerTxId = null },
+            onCreateRule = { keyword, categoryId -> vm.addRule(keyword, categoryId) },
             onSelect = { category ->
                 vm.categorizeTransaction(pickerTx, category.id)
                 pickerTxId = null
@@ -347,6 +381,8 @@ private fun FilterPill(
 private fun SmsTxCard(
     tx: TransactionEntity,
     category: CategoryEntity?,
+    suggestedCategory: CategoryEntity?,
+    onAcceptSuggestion: () -> Unit,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onCategorize: () -> Unit,
@@ -434,6 +470,30 @@ private fun SmsTxCard(
                     BadgeChip(
                         text = if (deletedOn != null) "حذف‌شده در $deletedOn" else "حذف‌شده",
                         color = JibColors.Warning
+                    )
+                }
+            }
+
+            if (!deleted && category == null && suggestedCategory != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(JibColors.Accent.copy(alpha = 0.14f))
+                        .border(1.dp, JibColors.Accent.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .clickable(onClick = onAcceptSuggestion)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PhosphorIcon(icon = "magic_wand", size = 16.dp, tint = JibColors.AccentSoft)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "پیشنهاد: ${suggestedCategory.name} — بزن تا انتخاب شود",
+                        color = JibColors.AccentSoft,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -536,10 +596,28 @@ private fun SmsTxCard(
 private fun CategoryPickerSheet(
     tx: TransactionEntity,
     categories: List<CategoryEntity>,
+    rules: List<com.jibyar.app.data.CategoryRuleEntity>,
     onDismiss: () -> Unit,
+    onCreateRule: (keyword: String, categoryId: Long) -> Unit,
     onSelect: (CategoryEntity) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val suggestion = remember(tx.id, tx.categoryId, tx.rawSms, tx.note, rules, categories) {
+        SmartCategoryMatcher.suggest(
+            SmartCategoryMatcher.matchText(tx.note, tx.rawSms, tx.blockName),
+            rules,
+            categories
+        )
+    }
+    var makeRule by remember(tx.id) { mutableStateOf(false) }
+    var ruleKeyword by remember(tx.id) {
+        mutableStateOf(
+            SmartCategoryMatcher.keywordFromText(
+                tx.blockName?.takeIf { it.isNotBlank() } ?: tx.note.ifBlank { tx.rawSms.orEmpty() }
+            )
+        )
+    }
+    val categoryMap = remember(categories) { categories.associateBy { it.id } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -566,6 +644,63 @@ private fun CategoryPickerSheet(
                 fontSize = 12.sp
             )
             Spacer(Modifier.height(12.dp))
+            if (suggestion != null && suggestion.id != tx.categoryId) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(JibColors.Accent.copy(alpha = 0.16f))
+                        .border(1.dp, JibColors.Accent.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        .clickable { onSelect(suggestion) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PhosphorIcon(icon = "magic_wand", size = 17.dp, tint = JibColors.AccentSoft)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "پیشنهاد هوشمند: ${suggestion.name} — بزن تا انتخاب شود",
+                        color = JibColors.AccentSoft,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
+            // ---------- ساخت قانون خودکار از همین دسته‌بندی ----------
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(JibColors.SurfaceHi)
+                    .clickable { makeRule = !makeRule }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PhosphorIcon(
+                    icon = if (makeRule) "check" else "magic_wand",
+                    size = 15.dp,
+                    tint = if (makeRule) JibColors.Income else JibColors.TextSecondary
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "قانون خودکار بساز تا بعدی‌ها پیشنهاد شوند",
+                    color = if (makeRule) JibColors.TextPrimary else JibColors.TextSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            if (makeRule) {
+                Spacer(Modifier.height(6.dp))
+                JibTextField(
+                    value = ruleKeyword,
+                    onValueChange = { ruleKeyword = it },
+                    placeholder = "کلیدواژه‌ی قانون",
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            Spacer(Modifier.height(12.dp))
             if (categories.isEmpty()) {
                 Text(
                     "هنوز دسته‌ای نساخته‌ای. از خانه یا تب «ثبت» یک دسته بساز.",
@@ -582,6 +717,7 @@ private fun CategoryPickerSheet(
                 ) {
                     categories.forEach { cat ->
                         val selected = tx.categoryId == cat.id
+                        val parent = cat.parentId?.let { categoryMap[it] }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -592,19 +728,32 @@ private fun CategoryPickerSheet(
                                     if (selected) JibColors.HeroBorder else JibColors.Hairline,
                                     RoundedCornerShape(14.dp)
                                 )
-                                .clickable { onSelect(cat) }
+                                .clickable {
+                                    if (makeRule && ruleKeyword.isNotBlank()) {
+                                        onCreateRule(ruleKeyword, cat.id)
+                                    }
+                                    onSelect(cat)
+                                }
                                 .padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CircleIcon(icon = cat.icon, size = 36.dp, iconSize = 16)
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = cat.name,
-                                color = JibColors.TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = if (parent != null) "↳ ${cat.name}" else cat.name,
+                                    color = JibColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                )
+                                if (parent != null) {
+                                    Text(
+                                        text = "زیردسته‌ی ${parent.name}",
+                                        color = JibColors.TextSecondary,
+                                        fontSize = 9.sp
+                                    )
+                                }
+                            }
                             if (selected) {
                                 PhosphorIcon(icon = "check", size = 18.dp, tint = JibColors.Income)
                             }
