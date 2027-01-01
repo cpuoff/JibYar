@@ -43,12 +43,14 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jibyar.app.core.BalanceLogic
+import com.jibyar.app.core.BankLogos
 import com.jibyar.app.core.BlockBalance
 import com.jibyar.app.core.Persian
 import com.jibyar.app.data.SmsBlockEntity
 import com.jibyar.app.sms.CurrencyUnit
 import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.BadgeChip
+import com.jibyar.app.ui.components.BankLogoBadge
 import com.jibyar.app.ui.components.CircleIcon
 import com.jibyar.app.ui.components.EmptyText
 import com.jibyar.app.ui.components.JibCard
@@ -410,6 +412,7 @@ private fun SmsBlockCard(
     onManualBalance: () -> Unit
 ) {
     val unit = CurrencyUnit.fromName(block.unit)
+    val blockLogo = BankLogos.resolveForBlock(block.bankLogo, block.name, block.senders)
     JibCard(
         modifier = Modifier.fillMaxWidth(),
         color = JibColors.Surface,
@@ -418,11 +421,15 @@ private fun SmsBlockCard(
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircleIcon(
-                    icon = if (block.enabled) "envelope" else "envelope_open",
-                    size = 44.dp,
-                    iconSize = 20
-                )
+                if (blockLogo != null) {
+                    BankLogoBadge(logo = blockLogo, size = 44.dp)
+                } else {
+                    CircleIcon(
+                        icon = if (block.enabled) "envelope" else "envelope_open",
+                        size = 44.dp,
+                        iconSize = 20
+                    )
+                }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

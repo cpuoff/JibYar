@@ -66,25 +66,55 @@ import com.jibyar.app.core.ChartTooltipModel
 import com.jibyar.app.core.JalaliCalendar
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
+import com.jibyar.app.core.ReportsLogic
 import com.jibyar.app.data.CategoryEntity
 import com.jibyar.app.data.TransactionEntity
 import com.jibyar.app.data.TxType
 import com.jibyar.app.ui.MainViewModel
+import com.jibyar.app.ui.components.CircleIcon
 import com.jibyar.app.ui.components.EmptyText
 import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibHeader
+import com.jibyar.app.ui.components.JibTextField
 import com.jibyar.app.ui.components.PillButton
+import com.jibyar.app.ui.components.ProgressBar
 import com.jibyar.app.ui.components.SegmentedTabs
 import com.jibyar.app.ui.components.SectionTitle
+import com.jibyar.app.ui.components.TransactionRow
 import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-/** صفحه‌ی مستقل «نمودارها و آمار» (از «بیشتر») */
+/** وضعیت انتخاب بازه‌ی گزارش (ماهانه/سالانه، سال و ماه) — بین صفحه‌ها و چرخش ذخیره می‌شود */
+class AnalyticsFilterState(yearly: Boolean, year: Int, month: Int) {
+    var yearly by mutableStateOf(yearly)
+    var year by mutableStateOf(year)
+    var month by mutableStateOf(month)
+}
+
+@Composable
+fun rememberAnalyticsFilterState(): AnalyticsFilterState {
+    val today = remember { JalaliDate.today() }
+    return rememberSaveable(
+        saver = androidx.compose.runtime.saveable.listSaver(
+            save = { listOf(it.yearly, it.year, it.month) },
+            restore = {
+                AnalyticsFilterState(
+                    yearly = it[0] as Boolean,
+                    year = it[1] as Int,
+                    month = it[2] as Int
+                )
+            }
+        )
+    ) { AnalyticsFilterState(false, today.year, today.month) }
+}
+
+/** صفحه‌ی مستقل «نمودارها و آمار» (از «بیشتر») — همان محتوای یکپارچه‌ی صفحه‌ی گزارش */
 @Composable
 fun AnalyticsScreen(vm: MainViewModel, onBack: () -> Unit) {
+    val filter = rememberAnalyticsFilterState()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -93,27 +123,36 @@ fun AnalyticsScreen(vm: MainViewModel, onBack: () -> Unit) {
     ) {
         JibHeader(title = "نمودارها و آمار", showBack = true, onBack = onBack)
         Spacer(Modifier.height(10.dp))
-        AnalyticsContent(vm = vm)
+        AnalyticsContent(vm = vm, filter = filter, showDetails = true)
         Spacer(Modifier.height(28.dp))
     }
 }
 
-/** محتوای نمودارها؛ هم داخل تب «گزارش» و هم در صفحه‌ی مستقل استفاده می‌شود (بدون اسکرول خودش) */
+/**
+ * محتوای یکپارچه‌ی گزارش و نمودارها (نسخه‌ی 1.6.0).
+ * سوییچر «گزارش ماه | نمودارها و آمار» حذف شده؛ صفحه مستقیم با نمودارها باز می‌شود و
+ * بخش‌های «هزینه‌ی بازه به تفکیک دسته» و «ریز ثبت‌ها + جستجو در همان بازه» پایین آن می‌آیند.
+ */
 @Composable
-fun AnalyticsContent(vm: MainViewModel, modifier: Modifier = Modifier) {
+fun AnalyticsContent(
+    vm: MainViewModel,
+    modifier: Modifier = Modifier,
+    filter: AnalyticsFilterState = rememberAnalyticsFilterState(),
+    showDetails: Boolean = false,
+    onOpenTx: ((TransactionEntity) -> Unit)? = null
+) {
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
-    val today = remember { JalaliDate.today() }
 
-    var yearly by rememberSaveable { mutableStateOf(false) }
-    var year by rememberSaveable { mutableStateOf(today.year) }
-    var month by rememberSaveable { mutableStateOf(today.month) }
+    val yearly = filter.yearly
+    val year = filter.year
+    val month = filter.month
 
     Column(modifier = modifier.fillMaxWidth()) {
         SegmentedTabs(
             options = listOf("ماهانه", "سالانه"),
             selectedIndex = if (yearly) 1 else 0,
-            onSelect = { yearly = it == 1 }
+            onSelect = { filter.yearly = it == 1 }
         )
 
         Spacer(Modifier.height(12.dp))
@@ -127,12 +166,12 @@ fun AnalyticsContent(vm: MainViewModel, modifier: Modifier = Modifier) {
                 text = if (yearly) "سال قبل" else "ماه قبل",
                 onClick = {
                     if (yearly) {
-                        year -= 1
+                        filter.year -= 1
                     } else if (month == 1) {
-                        month = 12
-                        year -= 1
+                        filter.month = 12
+                        filter.year -= 1
                     } else {
-                        month -= 1
+                        filter.month -= 1
                     }
                 },
                 background = JibColors.Surface,
@@ -155,12 +194,12 @@ fun AnalyticsContent(vm: MainViewModel, modifier: Modifier = Modifier) {
                 text = if (yearly) "سال بعد" else "ماه بعد",
                 onClick = {
                     if (yearly) {
-                        year += 1
+                        filter.year += 1
                     } else if (month == 12) {
-                        month = 1
-                        year += 1
+                        filter.month = 1
+                        filter.year += 1
                     } else {
-                        month += 1
+                        filter.month += 1
                     }
                 },
                 background = JibColors.Surface,
@@ -179,6 +218,115 @@ fun AnalyticsContent(vm: MainViewModel, modifier: Modifier = Modifier) {
             YearlyAnalytics(transactions = transactions, categories = categories, year = year)
         } else {
             MonthlyAnalytics(transactions = transactions, categories = categories, year = year, month = month)
+        }
+
+        if (showDetails) {
+            Spacer(Modifier.height(22.dp))
+            RangeDetails(
+                transactions = transactions,
+                categories = categories,
+                yearly = yearly,
+                year = year,
+                month = month,
+                onOpenTx = onOpenTx
+            )
+        }
+    }
+}
+
+/** بخش‌های ریز داده‌ی بازه‌ی انتخاب‌شده: هزینه به تفکیک دسته + ریز ثبت‌ها با جستجو در همان بازه */
+@Composable
+private fun RangeDetails(
+    transactions: List<TransactionEntity>,
+    categories: List<CategoryEntity>,
+    yearly: Boolean,
+    year: Int,
+    month: Int,
+    onOpenTx: ((TransactionEntity) -> Unit)?
+) {
+    var query by rememberSaveable(yearly, year, month) { mutableStateOf("") }
+    val rangeTx = remember(transactions, yearly, year, month) {
+        ReportsLogic.rangeTransactions(transactions, yearly, year, month)
+    }
+    val breakdown = remember(rangeTx, categories) {
+        ReportsLogic.expenseBreakdown(rangeTx, categories)
+    }
+    val expenseTotal = remember(rangeTx) { ReportsLogic.totalExpense(rangeTx) }
+    val filtered = remember(rangeTx, query, categories) {
+        ReportsLogic.searchInRange(rangeTx, query, categories)
+    }
+    val categoryMap = remember(categories) { categories.associateBy { it.id } }
+    val label = ReportsLogic.rangeLabel(yearly, year, month)
+
+    // ---------- هزینه‌ی بازه به تفکیک دسته ----------
+    SectionTitle(text = "هزینه‌ی $label به تفکیک دسته")
+    Spacer(Modifier.height(6.dp))
+    Text(
+        text = "جمع هزینه: ${Persian.moneyT(expenseTotal)}",
+        color = JibColors.TextPrimary,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold
+    )
+    Spacer(Modifier.height(10.dp))
+    if (breakdown.isEmpty()) {
+        EmptyText("برای این بازه هنوز هزینه‌ای ثبت نشده.")
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            breakdown.forEach { item ->
+                val cat = item.categoryId?.let { categoryMap[it] }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircleIcon(
+                        icon = item.icon,
+                        size = 38.dp,
+                        iconSize = 17,
+                        colorHex = cat?.color
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = item.categoryName,
+                                color = JibColors.TextPrimary,
+                                fontSize = 13.sp
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = Persian.moneyT(item.total),
+                                color = JibColors.TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        ProgressBar(fraction = item.fraction, color = JibColors.Accent, height = 6.dp)
+                    }
+                }
+            }
+        }
+    }
+
+    Spacer(Modifier.height(22.dp))
+
+    // ---------- ریز ثبت‌ها + جستجو در همان بازه ----------
+    SectionTitle(text = "ریز ثبت‌ها ($label)")
+    Spacer(Modifier.height(10.dp))
+    JibTextField(
+        value = query,
+        onValueChange = { query = it },
+        placeholder = "جستجو در ثبت‌های $label",
+        modifier = Modifier.fillMaxWidth()
+    )
+    Spacer(Modifier.height(10.dp))
+    if (filtered.isEmpty()) {
+        EmptyText(if (query.isBlank()) "برای این بازه چیزی ثبت نشده." else "چیزی با این جستجو پیدا نشد.")
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            filtered.forEach { tx ->
+                TransactionRow(
+                    tx = tx,
+                    category = tx.categoryId?.let { categoryMap[it] },
+                    onClick = { onOpenTx?.invoke(tx) }
+                )
+            }
         }
     }
 }

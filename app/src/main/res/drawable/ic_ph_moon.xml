@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phosphor-style Duotone moon icon -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.2"
+        android:pathData="M128,36a92,92 0,1 0,0 184a92,92 0,1 0,0 -184z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M224,136.4A96,96 0,1 1,119.6 32A74.7,74.7 0,0 0,224 136.4Z" />
+</vector>

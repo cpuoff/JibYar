@@ -17,5 +17,8 @@ data class BackupData(
     val checks: List<CheckEntity> = emptyList(),
     val financialNotes: List<FinancialNoteEntity> = emptyList(),
     val budgetPlans: List<BudgetEntity> = emptyList(),
-    val categoryRules: List<CategoryRuleEntity> = emptyList()
+    val categoryRules: List<CategoryRuleEntity> = emptyList(),
+    // ---------- نسخه‌ی 1.6.0 ----------
+    val assets: List<AssetEntity> = emptyList(),
+    val cachedRates: List<CachedRateEntity> = emptyList()
 )

@@ -55,6 +55,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jibyar.app.R
+import com.jibyar.app.core.BankLogo
+import com.jibyar.app.core.BankLogos
+import com.jibyar.app.core.CategoryColors
 import com.jibyar.app.core.JalaliCalendar
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
@@ -79,6 +82,20 @@ fun tintForIcon(icon: String, salt: Long = 0L): Color {
     val hash = key.hashCode() * 31 + salt.toInt()
     return palette[abs(hash) % palette.size]
 }
+
+/** رنگ دسته: اگر کاربر رنگ دلخواه انتخاب کرده باشد همان، وگرنه رنگ مشتق از آیکون */
+fun categoryTint(icon: String, colorHex: String?): Color =
+    CategoryColors.parseHex(colorHex) ?: tintForIcon(icon)
+
+/** رنگ‌های هماهنگ Switch در هر دو تم */
+@Composable
+fun jibSwitchColors() = androidx.compose.material3.SwitchDefaults.colors(
+    checkedThumbColor = Color.White,
+    checkedTrackColor = JibColors.Accent,
+    uncheckedThumbColor = JibColors.TextSecondary,
+    uncheckedTrackColor = JibColors.SurfaceHi,
+    uncheckedBorderColor = JibColors.Ring
+)
 
 // ---------------------------------------------------------------- فیلد متنی
 
@@ -445,9 +462,10 @@ fun CircleIcon(
     size: Dp = 62.dp,
     iconSize: Int = 26,
     ringColor: Color = JibColors.Ring,
+    colorHex: String? = null,
     onClick: (() -> Unit)? = null
 ) {
-    val tint = tintForIcon(icon)
+    val tint = categoryTint(icon, colorHex)
     Box(
         modifier = modifier
             .size(size)
@@ -481,7 +499,7 @@ fun CategoryCircle(
     onClick: (() -> Unit)? = null
 ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        CircleIcon(icon = category.icon, selected = selected, size = size, onClick = onClick)
+        CircleIcon(icon = category.icon, selected = selected, size = size, colorHex = category.color, onClick = onClick)
         Spacer(Modifier.height(6.dp))
         Text(
             text = if (category.parentId != null) "↳ ${category.name}" else category.name,
@@ -723,6 +741,27 @@ fun JalaliDateRow(date: JalaliDate, onChange: (JalaliDate) -> Unit, modifier: Mo
 
 // ---------------------------------------------------------------- ردیف تراکنش
 
+/** نشان دایره‌ای لوگوی بانک/سرویس (پس‌زمینه‌ی روشن تا لوگو در هر دو تم خوانا باشد) */
+@Composable
+fun BankLogoBadge(logo: BankLogo, size: Dp = 32.dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Color(0xFFF8F5F7))
+            .border(1.dp, JibColors.Hairline, CircleShape)
+            .padding(size * 0.16f),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = logo.drawableRes),
+            contentDescription = logo.nameFa,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
 @Composable
 fun TransactionRow(
     tx: com.jibyar.app.data.TransactionEntity,
@@ -730,6 +769,7 @@ fun TransactionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val bankLogo = if (tx.source == "sms") BankLogos.detect(tx.title, tx.blockName) else null
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -744,12 +784,17 @@ fun TransactionRow(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CircleIcon(
-            icon = category?.icon ?: "envelope_simple",
-            size = 44.dp,
-            iconSize = 20,
-            ringColor = if (tx.needsCategorization) JibColors.AccentSoft else JibColors.Ring
-        )
+        if (category == null && bankLogo != null) {
+            BankLogoBadge(logo = bankLogo, size = 44.dp)
+        } else {
+            CircleIcon(
+                icon = category?.icon ?: "envelope_simple",
+                size = 44.dp,
+                iconSize = 20,
+                colorHex = category?.color,
+                ringColor = if (tx.needsCategorization) JibColors.AccentSoft else JibColors.Ring
+            )
+        }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -761,18 +806,24 @@ fun TransactionRow(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.height(2.dp))
-            Text(
-                text = buildString {
-                    val d = JalaliDate.fromIso(tx.dateJalali)
-                    append(d?.formatDayMonth() ?: tx.dateJalali)
-                    if (tx.needsCategorization) append(" • دسته‌بندی نشده")
-                    else if (category != null) append(" • ${category.name}")
-                },
-                color = if (tx.needsCategorization) JibColors.AccentSoft else JibColors.TextSecondary,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (category != null && bankLogo != null) {
+                    BankLogoBadge(logo = bankLogo, size = 16.dp)
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    text = buildString {
+                        val d = JalaliDate.fromIso(tx.dateJalali)
+                        append(d?.formatDayMonth() ?: tx.dateJalali)
+                        if (tx.needsCategorization) append(" • دسته‌بندی نشده")
+                        else if (category != null) append(" • ${category.name}")
+                    },
+                    color = if (tx.needsCategorization) JibColors.AccentSoft else JibColors.TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
         Spacer(Modifier.width(8.dp))
         Column(horizontalAlignment = Alignment.End) {

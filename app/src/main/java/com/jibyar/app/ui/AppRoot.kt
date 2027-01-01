@@ -68,6 +68,7 @@ import com.jibyar.app.ui.screens.RulesScreen
 import com.jibyar.app.ui.screens.TransactionDetailSheet
 import com.jibyar.app.ui.screens.AddTransactionScreen
 import com.jibyar.app.ui.screens.AnalyticsScreen
+import com.jibyar.app.ui.screens.AssetsScreen
 import com.jibyar.app.ui.screens.BackupScreen
 import com.jibyar.app.ui.screens.BudgetsScreen
 import com.jibyar.app.ui.screens.DebtsScreen
@@ -220,10 +221,15 @@ fun AppRoot(
 
                 composable("more") {
                     MoreScreen(
+                        vm = vm,
                         onNavigate = { route -> navController.navigate(route) },
                         isLight = themeMode == ThemeMode.LIGHT,
                         onToggleTheme = onToggleTheme
                     )
+                }
+
+                composable("assets") {
+                    AssetsScreen(vm = vm, onBack = { navController.popBackStack() })
                 }
 
                 composable("charts") {

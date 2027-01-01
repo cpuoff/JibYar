@@ -79,7 +79,9 @@ data class CategoryEntity(
     val icon: String = "sparkle",
     val sortOrder: Int = 0,
     // زیردسته‌بندی نامحدود (نسخه‌ی 1.4.0): null یعنی دسته‌ی اصلی
-    val parentId: Long? = null
+    val parentId: Long? = null,
+    // رنگ اختیاری دسته (نسخه‌ی 1.6.0) — کد HEX مثل "#E07A8E"؛ null یعنی رنگ از روی آیکون حساب شود
+    val color: String? = null
 )
 
 @Entity(tableName = "sms_blocks")
@@ -97,7 +99,9 @@ data class SmsBlockEntity(
     val createdAt: Long = System.currentTimeMillis(),
     // مانده‌ی دستی (به تومان)؛ null یعنی مانده از آخرین پیامک خوانده شود
     val manualBalance: Long? = null,
-    val manualBalanceUpdatedAt: Long? = null
+    val manualBalanceUpdatedAt: Long? = null,
+    // انتخاب دستی لوگوی بانک/سرویس (نسخه‌ی 1.6.0)؛ null یعنی تشخیص خودکار از نام و فرستنده
+    val bankLogo: String? = null
 )
 
 @Entity(tableName = "installments")
@@ -217,6 +221,39 @@ data class CategoryRuleEntity(
     val categoryId: Long = 0L,
     val priority: Int = 0,
     val enabled: Boolean = true
+)
+
+/**
+ * دارایی‌های کاربر (نسخه‌ی 1.6.0): ارز، طلا، سکه و کریپتو.
+ * [code] یکی از کدهای کاتالوگ نرخ (مثل USD / Gold18 / BTC)، [quantity] مقدار اعشاری،
+ * [buyPriceToman] میانگین قیمت خرید هر واحد به تومان (اختیاری) و [note] یادداشت دلخواه.
+ */
+@Entity(tableName = "assets")
+data class AssetEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val code: String = "",
+    val quantity: Double = 0.0,
+    val buyPriceToman: Long? = null,
+    val note: String = "",
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * کش آخرین نرخ‌های بازار (نسخه‌ی 1.6.0) برای نمایش آفلاین.
+ * [priceRaw] عدد خام دریافتی، [priceToman] قیمت هر واحد به تومان،
+ * [unit] واحد نمایش (مثلاً گرم / سکه / واحد) و [changePercent] درصد تغییر روزانه.
+ * ردیف‌های [isManual] = true نرخ دستی کاربر هستند و با به‌روزرسانی لحظه‌ای بازنویسی نمی‌شوند.
+ */
+@Entity(tableName = "cached_rates")
+data class CachedRateEntity(
+    @PrimaryKey val code: String = "",
+    val nameFa: String = "",
+    val priceRaw: Double = 0.0,
+    val priceToman: Long = 0L,
+    val unit: String = "",
+    val changePercent: Double? = null,
+    val updatedAt: Long = 0L,
+    val isManual: Boolean = false
 )
 
 @Entity(tableName = "shortcuts")

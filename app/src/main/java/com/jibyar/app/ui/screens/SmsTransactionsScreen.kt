@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jibyar.app.core.BankLogos
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
 import com.jibyar.app.core.SmsRecognizedFilter
@@ -66,6 +67,7 @@ import com.jibyar.app.data.customTitle
 import com.jibyar.app.data.isDeleted
 import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.BadgeChip
+import com.jibyar.app.ui.components.BankLogoBadge
 import com.jibyar.app.ui.components.CircleIcon
 import com.jibyar.app.ui.components.ConfirmDialog
 import com.jibyar.app.ui.components.EmptyText
@@ -446,6 +448,7 @@ private fun SmsTxCard(
     val context = LocalContext.current
     val customTitle = tx.customTitle
     val bankName = tx.blockName?.takeIf { it.isNotBlank() }
+    val bankLogo = BankLogos.detect(customTitle, bankName)
     val shownNote = tx.note.trim().takeIf { it.isNotEmpty() && it != bankName && it != customTitle }
 
     JibCard(
@@ -458,16 +461,21 @@ private fun SmsTxCard(
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CircleIcon(
-                    icon = category?.icon ?: "envelope_simple",
-                    size = 44.dp,
-                    iconSize = 20,
-                    ringColor = when {
-                        deleted -> JibColors.Warning.copy(alpha = 0.5f)
-                        category == null -> JibColors.AccentSoft
-                        else -> JibColors.Ring
-                    }
-                )
+                if (category == null && bankLogo != null) {
+                    BankLogoBadge(logo = bankLogo, size = 44.dp)
+                } else {
+                    CircleIcon(
+                        icon = category?.icon ?: "envelope_simple",
+                        size = 44.dp,
+                        iconSize = 20,
+                        colorHex = category?.color,
+                        ringColor = when {
+                            deleted -> JibColors.Warning.copy(alpha = 0.5f)
+                            category == null -> JibColors.AccentSoft
+                            else -> JibColors.Ring
+                        }
+                    )
+                }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -479,13 +487,19 @@ private fun SmsTxCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = if (customTitle != null && bankName != null) "$bankName • $dateText" else dateText,
-                        color = JibColors.TextSecondary,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (category != null && bankLogo != null) {
+                            BankLogoBadge(logo = bankLogo, size = 16.dp)
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            text = if (customTitle != null && bankName != null) "$bankName • $dateText" else dateText,
+                            color = JibColors.TextSecondary,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {

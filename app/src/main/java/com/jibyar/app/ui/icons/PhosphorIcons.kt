@@ -103,7 +103,10 @@ object PhosphorIcons {
         "image" to R.drawable.ic_ph_image,
         "magic_wand" to R.drawable.ic_ph_magic_wand,
         "bell" to R.drawable.ic_ph_bell,
-        "x" to R.drawable.ic_ph_x
+        "x" to R.drawable.ic_ph_x,
+        // آیکون‌های جدید نسخه‌ی 1.6.0
+        "sun" to R.drawable.ic_ph_sun,
+        "moon" to R.drawable.ic_ph_moon
     )
 
     /** ایموجی‌های نسخه‌های قبلی → کلید آیکون Phosphor متناظر */

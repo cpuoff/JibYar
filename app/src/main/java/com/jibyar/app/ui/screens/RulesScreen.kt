@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,8 +27,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -34,7 +39,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jibyar.app.core.SmartCategoryMatcher
 import com.jibyar.app.data.CategoryRuleEntity
 import com.jibyar.app.ui.MainViewModel
-import com.jibyar.app.ui.components.BadgeChip
 import com.jibyar.app.ui.components.CircleIcon
 import com.jibyar.app.ui.components.ConfirmDialog
 import com.jibyar.app.ui.components.EmptyText
@@ -44,14 +48,17 @@ import com.jibyar.app.ui.components.JibHeader
 import com.jibyar.app.ui.components.JibText as Text
 import com.jibyar.app.ui.components.JibTextField
 import com.jibyar.app.ui.components.PillButton
+import com.jibyar.app.ui.components.QuickCategoryDialog
 import com.jibyar.app.ui.components.SectionTitle
+import com.jibyar.app.ui.components.jibSwitchColors
+import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
 
 /**
- * صفحه‌ی «قوانین خودکار دسته‌بندی» (نسخه‌ی 1.4.0):
- * هر قانون یک کلیدواژه دارد و وقتی در یادداشت/متن پیامک/نام بلوک پیدا شود،
- * آن دسته را به‌عنوان «پیشنهاد» نشان می‌دهد (با یک ضربه پذیرفته می‌شود).
- * قوانین پیش‌فرض بر اساس دسته‌های موجود ساخته می‌شوند و اینجا قابل افزودن/حذف/خاموش‌کردن‌اند.
+ * صفحه‌ی «قوانین خودکار دسته‌بندی» (نسخه‌ی 1.6.0):
+ * - متن اضافی «تطبیق به ی/ك عربی ...» حذف شد (منطق نرمال‌سازی سر جایش است)
+ * - چیپ «+» کنار دسته‌های پیشنهادی: ساخت همان‌جا دسته‌ی جدید (نام + آیکون + رنگ) و انتخاب خودکار آن
+ * - قوانین فعلی با Switch روشن/خاموش و دکمه‌ی حذف مرتب؛ کارت خاموش کم‌رنگ‌تر می‌شود
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -63,6 +70,7 @@ fun RulesScreen(vm: MainViewModel, onBack: () -> Unit) {
     var keyword by remember { mutableStateOf("") }
     var selectedCategoryId by remember { mutableStateOf<Long?>(null) }
     var deleteTarget by remember { mutableStateOf<CategoryRuleEntity?>(null) }
+    var showNewCategory by remember { mutableStateOf(false) }
     val ordered = remember(rules) { SmartCategoryMatcher.orderedRules(rules) + rules.filter { !it.enabled || it.keyword.isBlank() } }
 
     Column(
@@ -76,8 +84,7 @@ fun RulesScreen(vm: MainViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Text(
             text = "هر وقت در یادداشت، متن پیامک بانکی یا نام بلوک کلمه‌ای از این قوانین باشد، JibYar همان دسته را " +
-                "به‌عنوان «پیشنهاد» نشان می‌دهد تا با یک ضربه بپذیری. اولویت بالاتر زودتر بررسی می‌شود و " +
-                "تطبیق به ی/ك عربی و ارقام فارسی حساس نیست.",
+                "به‌عنوان «پیشنهاد» نشان می‌دهد تا با یک ضربه بپذیری. اولویت بالاتر زودتر بررسی می‌شود.",
             color = JibColors.TextSecondary,
             fontSize = 12.sp,
             lineHeight = 20.sp
@@ -98,19 +105,35 @@ fun RulesScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text("دسته‌ی پیشنهادی", color = JibColors.TextSecondary, fontSize = 11.sp)
                 Spacer(Modifier.height(6.dp))
-                if (categories.isEmpty()) {
-                    Text("هنوز دسته‌ای نداری.", color = JibColors.Warning, fontSize = 12.sp)
-                } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        categories.forEach { cat ->
-                            val parent = cat.parentId?.let { categoryMap[it] }
-                            JibChip(
-                                text = if (parent != null) "↳ ${cat.name}" else cat.name,
-                                selected = selectedCategoryId == cat.id,
-                                onClick = { selectedCategoryId = if (selectedCategoryId == cat.id) null else cat.id }
-                            )
-                        }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // چیپ «+» کنار چیپ‌های دسته‌ی پیشنهادی: ساخت دسته‌ی جدید در همان‌جا (نام + آیکون + رنگ)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(JibColors.Accent.copy(alpha = 0.16f))
+                            .border(1.dp, JibColors.Accent.copy(alpha = 0.55f), RoundedCornerShape(50))
+                            .clickable { showNewCategory = true }
+                            .semantics { contentDescription = "ساخت دسته‌ی جدید" }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PhosphorIcon(icon = "plus", size = 13.dp, tint = JibColors.AccentSoft)
+                        Spacer(Modifier.width(4.dp))
+                        Text("دسته‌ی جدید", color = JibColors.AccentSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
+                    categories.forEach { cat ->
+                        val parent = cat.parentId?.let { categoryMap[it] }
+                        JibChip(
+                            text = if (parent != null) "↳ ${cat.name}" else cat.name,
+                            selected = selectedCategoryId == cat.id,
+                            icon = null,
+                            onClick = { selectedCategoryId = if (selectedCategoryId == cat.id) null else cat.id }
+                        )
+                    }
+                }
+                if (categories.isEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("هنوز دسته‌ای نداری؛ با «دسته‌ی جدید» یکی بساز.", color = JibColors.Warning, fontSize = 11.sp)
                 }
                 Spacer(Modifier.height(10.dp))
                 PillButton(
@@ -140,14 +163,26 @@ fun RulesScreen(vm: MainViewModel, onBack: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ordered.forEach { rule ->
                     val category = categoryMap[rule.categoryId]
+                    val dim = if (rule.enabled) 1f else 0.55f
                     JibCard(
                         modifier = Modifier.fillMaxWidth(),
                         borderColor = if (rule.enabled) JibColors.Hairline else JibColors.Divider
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircleIcon(icon = category?.icon ?: "tag", size = 36.dp, iconSize = 16)
+                            Box(Modifier.alpha(dim)) {
+                                CircleIcon(
+                                    icon = category?.icon ?: "tag",
+                                    size = 36.dp,
+                                    iconSize = 16,
+                                    colorHex = category?.color
+                                )
+                            }
                             Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .alpha(dim)
+                            ) {
                                 Text(
                                     text = "«${rule.keyword}»",
                                     color = if (rule.enabled) JibColors.TextPrimary else JibColors.TextSecondary,
@@ -164,37 +199,25 @@ fun RulesScreen(vm: MainViewModel, onBack: () -> Unit) {
                                 )
                             }
                             Spacer(Modifier.width(6.dp))
-                            Column(horizontalAlignment = Alignment.End) {
-                                BadgeChip(
-                                    text = if (rule.enabled) "روشن" else "خاموش",
-                                    color = if (rule.enabled) JibColors.Income else JibColors.TextSecondary
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(JibColors.SurfaceHi)
-                                            .border(1.dp, JibColors.Ring, RoundedCornerShape(8.dp))
-                                            .clickable { vm.setRuleEnabled(rule, !rule.enabled) }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            if (rule.enabled) "خاموش" else "روشن",
-                                            color = JibColors.TextSecondary,
-                                            fontSize = 9.sp
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(JibColors.Expense.copy(alpha = 0.12f))
-                                            .clickable { deleteTarget = rule }
-                                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                                    ) {
-                                        Text("حذف", color = JibColors.Expense, fontSize = 9.sp)
-                                    }
+                            Switch(
+                                checked = rule.enabled,
+                                onCheckedChange = { vm.setRuleEnabled(rule, it) },
+                                colors = jibSwitchColors(),
+                                modifier = Modifier.semantics {
+                                    contentDescription = if (rule.enabled) "خاموش کردن قانون ${rule.keyword}" else "روشن کردن قانون ${rule.keyword}"
                                 }
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(JibColors.Expense.copy(alpha = 0.12f))
+                                    .border(1.dp, JibColors.Expense.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                                    .clickable { deleteTarget = rule }
+                                    .semantics { contentDescription = "حذف قانون ${rule.keyword}" }
+                                    .padding(7.dp)
+                            ) {
+                                PhosphorIcon(icon = "trash", size = 15.dp, tint = JibColors.Expense)
                             }
                         }
                     }
@@ -203,6 +226,19 @@ fun RulesScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
 
         Spacer(Modifier.height(28.dp))
+    }
+
+    if (showNewCategory) {
+        QuickCategoryDialog(
+            onDismiss = { showNewCategory = false },
+            suggestedColorIndex = categories.size,
+            onCreate = { name, icon, colorHex ->
+                showNewCategory = false
+                vm.addCategory(name = name, icon = icon, parentId = null, color = colorHex) { newId ->
+                    selectedCategoryId = newId
+                }
+            }
+        )
     }
 
     val target = deleteTarget

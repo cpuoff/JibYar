@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
+    <!-- Internet: only for live market rates of assets; no SMS, transaction or personal data leaves the phone -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- SMSTelephony is not mandatory: the app works for manual entry on Wi-Fi-only devices -->
     <uses-feature
         android:name="android.hardware.telephony"

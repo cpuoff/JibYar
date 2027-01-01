@@ -287,6 +287,46 @@ interface JibYarDao {
     @Query("DELETE FROM category_rules")
     suspend fun clearCategoryRules()
 
+    // ---------- دارایی‌ها و نرخ‌های بازار (نسخه‌ی 1.6.0) ----------
+    @Query("SELECT * FROM assets ORDER BY updatedAt DESC, id DESC")
+    fun observeAssets(): Flow<List<AssetEntity>>
+
+    @Query("SELECT * FROM assets ORDER BY updatedAt DESC, id DESC")
+    suspend fun getAllAssetsOnce(): List<AssetEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAsset(asset: AssetEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAssets(list: List<AssetEntity>)
+
+    @Update
+    suspend fun updateAsset(asset: AssetEntity)
+
+    @Delete
+    suspend fun deleteAsset(asset: AssetEntity)
+
+    @Query("DELETE FROM assets")
+    suspend fun clearAssets()
+
+    @Query("SELECT * FROM cached_rates ORDER BY code")
+    fun observeCachedRates(): Flow<List<CachedRateEntity>>
+
+    @Query("SELECT * FROM cached_rates ORDER BY code")
+    suspend fun getCachedRatesOnce(): List<CachedRateEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCachedRate(rate: CachedRateEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCachedRates(list: List<CachedRateEntity>)
+
+    @Query("DELETE FROM cached_rates WHERE code = :code")
+    suspend fun deleteCachedRate(code: String)
+
+    @Query("DELETE FROM cached_rates")
+    suspend fun clearCachedRates()
+
     // ---------- میان‌برها ----------
     @Query("SELECT * FROM shortcuts ORDER BY createdAt DESC")
     fun observeShortcuts(): Flow<List<ShortcutEntity>>

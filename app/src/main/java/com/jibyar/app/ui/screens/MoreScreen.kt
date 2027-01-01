@@ -19,14 +19,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jibyar.app.core.AssetMath
+import com.jibyar.app.core.Persian
+import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.CircleIcon
 import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibHeader
@@ -38,7 +47,8 @@ private data class MoreItem(val title: String, val icon: String, val route: Stri
 
 /**
  * ۱۲ آیتم در ۳ ردیف ۴تایی — شبکه‌ی متقارن با آیکون‌های Phosphor Duotone.
- * نسخه‌ی 1.5.0: «راهنما» و «سررسیدها» حذف شدند و «قسط‌ها» و «قبض‌ها» جدا شدند.
+ * نسخه‌ی 1.6.0: کلید تغییر تم به گوشه‌ی بالای هدر منتقل شد و کارت جمع‌وجور «دارایی‌ها»
+ * بالای شبکه اضافه شد (هیچ‌کدام از ۱۲ آیتم قبلی حذف نشده‌اند).
  */
 private val moreItems = listOf(
     MoreItem("بلوک‌های پیامک", "envelope", "sms_blocks"),
@@ -57,22 +67,62 @@ private val moreItems = listOf(
 
 @Composable
 fun MoreScreen(
+    vm: MainViewModel,
     onNavigate: (String) -> Unit,
     isLight: Boolean = false,
     onToggleTheme: () -> Unit = {}
 ) {
+    val assets by vm.assets.collectAsStateWithLifecycle()
+    val cachedRates by vm.cachedRates.collectAsStateWithLifecycle()
+    val rateMap = remember(cachedRates) { cachedRates.associateBy { it.code.uppercase() } }
+    val totalAssets = remember(assets, rateMap) { AssetMath.totalValue(assets, rateMap) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
-        JibHeader(title = "بیشتر")
+        JibHeader(
+            title = "بیشتر",
+            trailing = { ThemeToggleButton(isLight = isLight, onToggle = onToggleTheme) }
+        )
 
         Spacer(Modifier.height(12.dp))
 
-        // ---------- کلید دارک مود / لایت مود ----------
-        ThemeToggleCard(isLight = isLight, onToggle = onToggleTheme)
+        // ---------- کارت خلاصه‌ی دارایی‌ها (بالای شبکه‌ی متقارن ۳×۴) ----------
+        JibCard(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = { onNavigate("assets") },
+            contentPadding = 14.dp
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircleIcon(icon = "coins", size = 42.dp, iconSize = 20)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "دارایی‌ها",
+                        color = JibColors.TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (assets.isEmpty()) "سبد ارز، طلا، سکه و کریپتو با نرخ لحظه‌ای"
+                        else "جمع سبد: ${Persian.moneyT(totalAssets)}",
+                        color = JibColors.TextSecondary,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("‹", color = JibColors.TextSecondary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+        }
 
         Spacer(Modifier.height(22.dp))
 
@@ -101,67 +151,27 @@ fun MoreScreen(
     }
 }
 
+/** دکمه‌ی دایره‌ای خورشید/ماه در گوشه‌ی بالای هدر «بیشتر» — هم‌سبک دکمه‌ی جستجوی خانه */
 @Composable
-private fun ThemeToggleCard(isLight: Boolean, onToggle: () -> Unit) {
-    JibCard(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onToggle,
-        contentPadding = 14.dp
+private fun ThemeToggleButton(isLight: Boolean, onToggle: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(JibColors.Surface)
+            .border(1.dp, JibColors.Hairline, CircleShape)
+            .clickable(onClick = onToggle)
+            .semantics {
+                contentDescription = if (isLight) "تغییر به حالت تیره" else "تغییر به حالت روشن"
+            },
+        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(JibColors.SurfaceHi)
-                    .border(1.dp, JibColors.Hairline, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                PhosphorIcon(
-                    icon = if (isLight) "lightbulb" else "star",
-                    size = 20.dp,
-                    tint = if (isLight) JibColors.Warning else JibColors.AccentSoft
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = if (isLight) "حالت روشن" else "دارک مود",
-                    color = JibColors.TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = if (isLight) "پس‌زمینه‌ی سفید و متن تیره • برای برگشت به دارک مود ضربه بزن"
-                    else "پالت تیره‌ی JibYar • برای رفتن به حالت روشن ضربه بزن",
-                    color = JibColors.TextSecondary,
-                    fontSize = 10.sp,
-                    lineHeight = 15.sp
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .width(50.dp)
-                    .height(28.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (isLight) JibColors.Accent else JibColors.SurfaceHi)
-                    .border(1.dp, if (isLight) JibColors.Accent else JibColors.Hairline, RoundedCornerShape(50))
-                    .padding(3.dp),
-                contentAlignment = if (isLight) Alignment.CenterEnd else Alignment.CenterStart
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(if (isLight) Color.White else JibColors.AccentSoft)
-                )
-            }
-        }
+        // در حالت تیره خورشید (رفتن به روشن) و در حالت روشن ماه (رفتن به تیره) نمایش داده می‌شود
+        PhosphorIcon(
+            icon = if (isLight) "moon" else "sun",
+            size = 20.dp,
+            tint = if (isLight) JibColors.AccentSoft else JibColors.Warning
+        )
     }
 }
 

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +55,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jibyar.app.core.BalanceLogic
+import com.jibyar.app.core.BankLogo
+import com.jibyar.app.core.BankLogos
 import com.jibyar.app.core.Persian
 import com.jibyar.app.data.SmsBlockEntity
 import com.jibyar.app.sms.CurrencyUnit
@@ -64,6 +67,7 @@ import com.jibyar.app.sms.SmsToken
 import com.jibyar.app.sms.TokenRole
 import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.BadgeChip
+import com.jibyar.app.ui.components.BankLogoBadge
 import com.jibyar.app.ui.components.ConfirmDialog
 import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibHeader
@@ -72,6 +76,7 @@ import com.jibyar.app.ui.components.ManualBalanceDialog
 import com.jibyar.app.ui.components.PillButton
 import com.jibyar.app.ui.components.ProgressBar
 import com.jibyar.app.ui.components.SectionTitle
+import com.jibyar.app.ui.components.jibSwitchColors
 import com.jibyar.app.ui.theme.JibColors
 
 /** وضعیت ویرایش نمونه + الگو برای هر جهت (واریز / برداشت) */
@@ -136,12 +141,13 @@ fun SmsBlockEditorScreen(
     var manualBalance by remember { mutableStateOf<Long?>(null) }
     var manualBalanceUpdatedAt by remember { mutableStateOf<Long?>(null) }
     var showBalanceDialog by remember { mutableStateOf(false) }
+    var bankLogoKey by remember { mutableStateOf<String?>(null) }
+    var showLogoPicker by remember { mutableStateOf(false) }
 
     val depositState = remember { PatternState() }
     val withdrawalState = remember { PatternState() }
 
     var activeTab by remember { mutableStateOf(0) }
-    var testText by remember { mutableStateOf("") }
     var showSenderPicker by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -193,6 +199,7 @@ fun SmsBlockEditorScreen(
             unit = existing.unit
             senders = existing.senders
             createdAt = existing.createdAt
+            bankLogoKey = existing.bankLogo
             manualBalance = existing.manualBalance
             manualBalanceUpdatedAt = existing.manualBalanceUpdatedAt
             depositState.load(existing.depositSample, existing.depositRegex)
@@ -212,6 +219,7 @@ fun SmsBlockEditorScreen(
         manualBalanceUpdatedAt = manualBalanceUpdatedAt
     )
     val balanceState = BalanceLogic.resolve(balanceTempBlock, transactions)
+    val resolvedBlockLogo = BankLogos.resolveForBlock(bankLogoKey, name, senders)
 
     fun addSender(raw: String) {
         val clean = raw.trim()
@@ -243,6 +251,53 @@ fun SmsBlockEditorScreen(
         )
 
         Spacer(Modifier.height(10.dp))
+
+        // ---------- لوگوی بانک / سرویس (اختیاری؛ پیش‌فرض تشخیص خودکار) ----------
+        JibCard(modifier = Modifier.fillMaxWidth(), onClick = { showLogoPicker = true }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (resolvedBlockLogo != null) {
+                    BankLogoBadge(logo = resolvedBlockLogo, size = 40.dp)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(JibColors.SurfaceHi),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.material3.Icon(
+                            painter = androidx.compose.ui.res.painterResource(id = com.jibyar.app.R.drawable.ic_ph_bank),
+                            contentDescription = null,
+                            tint = JibColors.TextSecondary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = when {
+                            bankLogoKey != null -> "لوگوی انتخابی: ${resolvedBlockLogo?.nameFa ?: bankLogoKey}"
+                            resolvedBlockLogo != null -> "لوگوی بانک: ${resolvedBlockLogo.nameFa}"
+                            else -> "لوگوی بانک یا سرویس"
+                        },
+                        color = JibColors.TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "اختیاری — پیش‌فرض از روی نام بلوک و فرستنده تشخیص داده می‌شود",
+                        color = JibColors.TextSecondary,
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text("تغییر", color = JibColors.AccentSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+        }
 
         JibCard(modifier = Modifier.fillMaxWidth()) {
             Column {
@@ -525,92 +580,6 @@ fun SmsBlockEditorScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        Text("الگوی خودکار (قابل ویرایش)", color = JibColors.TextSecondary, fontSize = 11.sp)
-        Spacer(Modifier.height(4.dp))
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            JibTextField(
-                value = state.regex,
-                onValueChange = { state.updateRegex(it) },
-                placeholder = "regex",
-                singleLine = false,
-                minLines = 2,
-                maxLines = 4,
-                textStyle = TextStyle(
-                    color = JibColors.TextSecondary,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-        if (state.regex.isNotBlank() && !SmsParser.isRegexValid(state.regex)) {
-            Spacer(Modifier.height(4.dp))
-            Text("الگوی regex معتبر نیست.", color = JibColors.Expense, fontSize = 11.sp)
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
-        ) {
-            TextButton(onClick = { state.regenerate() }) {
-                Text("بازتولید الگو از روی نمونه", color = JibColors.AccentSoft, fontSize = 12.sp)
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        // ---------- جعبه‌ی آزمایش ----------
-        SectionTitle("آزمایش زنده")
-        Spacer(Modifier.height(8.dp))
-        JibTextField(
-            value = testText,
-            onValueChange = { testText = it },
-            placeholder = "یک پیامک واقعی را اینجا بچسبان تا نتیجه را ببینی",
-            singleLine = false,
-            minLines = 2,
-            maxLines = 4,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(8.dp))
-
-        val parsed = remember(testText, state.regex) {
-            if (testText.isBlank()) null else SmsParser.parse(testText, state.regex)
-        }
-        val regexValid = remember(state.regex) { state.regex.isBlank() || SmsParser.isRegexValid(state.regex) }
-
-        if (!regexValid) {
-            Text("الگوی regex معتبر نیست.", color = JibColors.Expense, fontSize = 12.sp)
-        } else if (testText.isBlank()) {
-            Text("نتیجه‌ی آزمایش اینجا نشان داده می‌شود.", color = JibColors.TextSecondary, fontSize = 12.sp)
-        } else if (parsed == null) {
-            Text("الگو با این پیامک تطبیق نداشت.", color = JibColors.Expense, fontSize = 12.sp)
-        } else {
-            val unitValue = CurrencyUnit.fromName(unit)
-            val toman = SmsParser.toToman(parsed.amountRaw, unitValue)
-            JibCard(modifier = Modifier.fillMaxWidth(), borderColor = JibColors.Income) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("✓ تطبیق داشت", color = JibColors.Income, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    ResultLine("مبلغ", "${Persian.moneyT(toman)}  (خام: ${Persian.toFa(parsed.amountRaw)})")
-                    parsed.balanceRaw?.let {
-                        ResultLine("مانده حساب", Persian.moneyT(SmsParser.toToman(it, unitValue)))
-                    }
-                    parsed.dateRaw?.let {
-                        ResultLine("تاریخ", SmsParser.parseDate(it)?.formatLong() ?: Persian.toFa(it))
-                    }
-                    parsed.timeRaw?.let {
-                        ResultLine("ساعت", Persian.toFa(it))
-                    }
-                    if (toman <= 0L) {
-                        Text(
-                            "مبلغ صفر شد — نقش عددها را بررسی کن.",
-                            color = JibColors.Warning,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
-            }
-        }
-
         Spacer(Modifier.height(20.dp))
 
         if (message != null) {
@@ -645,7 +614,8 @@ fun SmsBlockEditorScreen(
                             withdrawalRegex = withdrawalState.regex,
                             createdAt = createdAt,
                             manualBalance = manualBalance,
-                            manualBalanceUpdatedAt = manualBalanceUpdatedAt
+                            manualBalanceUpdatedAt = manualBalanceUpdatedAt,
+                            bankLogo = bankLogoKey
                         )
                         vm.saveBlock(entity) {
                             saving = false
@@ -825,6 +795,75 @@ fun SmsBlockEditorScreen(
         }
     }
 
+    if (showLogoPicker) {
+        Dialog(onDismissRequest = { showLogoPicker = false }) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = JibColors.SurfaceHi,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "لوگوی بانک یا سرویس",
+                        color = JibColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "پیش‌فرض خودکار از روی نام بلوک و فرستنده تشخیص داده می‌شود؛ می‌توانی دستی هم انتخاب کنی.",
+                        color = JibColors.TextSecondary,
+                        fontSize = 11.sp,
+                        lineHeight = 17.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 360.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LogoPickRow(
+                            logo = resolvedBlockLogo,
+                            title = "تشخیص خودکار",
+                            subtitle = resolvedBlockLogo?.nameFa ?: "بدون لوگو",
+                            selected = bankLogoKey == null,
+                            onClick = {
+                                bankLogoKey = null
+                                showLogoPicker = false
+                            }
+                        )
+                        BankLogos.all.forEach { logo ->
+                            LogoPickRow(
+                                logo = logo,
+                                title = logo.nameFa,
+                                subtitle = logo.kind.label,
+                                selected = bankLogoKey?.equals(logo.key, ignoreCase = true) == true,
+                                onClick = {
+                                    bankLogoKey = logo.key
+                                    showLogoPicker = false
+                                }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    PillButton(
+                        text = "بستن",
+                        onClick = { showLogoPicker = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        background = JibColors.Surface,
+                        contentColor = JibColors.TextPrimary,
+                        borderColor = JibColors.Ring,
+                        height = 44.dp,
+                        fontSize = 13,
+                        bold = false
+                    )
+                }
+            }
+        }
+    }
+
     if (showDeleteConfirm && existing != null) {
         ConfirmDialog(
             title = "حذف بلوک",
@@ -862,14 +901,68 @@ fun SmsBlockEditorScreen(
     }
 }
 
+/** ردیف انتخاب لوگو در دیالوگ انتخاب دستی لوگوی بانک */
 @Composable
-private fun jibSwitchColors() = SwitchDefaults.colors(
-    checkedThumbColor = Color.White,
-    checkedTrackColor = JibColors.Accent,
-    uncheckedThumbColor = JibColors.TextSecondary,
-    uncheckedTrackColor = JibColors.SurfaceHi,
-    uncheckedBorderColor = JibColors.Ring
-)
+private fun LogoPickRow(
+    logo: BankLogo?,
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) JibColors.Hero else JibColors.Surface)
+            .border(
+                1.dp,
+                if (selected) JibColors.HeroBorder else JibColors.Ring,
+                RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (logo != null) {
+            BankLogoBadge(logo = logo, size = 34.dp)
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(JibColors.SurfaceHi),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.material3.Icon(
+                    painter = androidx.compose.ui.res.painterResource(id = com.jibyar.app.R.drawable.ic_ph_magic_wand),
+                    contentDescription = null,
+                    tint = JibColors.TextSecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = if (selected) JibColors.HeroText else JibColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text(
+                text = subtitle,
+                color = if (selected) JibColors.HeroTextDim else JibColors.TextSecondary,
+                fontSize = 10.sp,
+                maxLines = 1
+            )
+        }
+        if (selected) {
+            Text("✓", color = JibColors.Income, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
 
 @Composable
 private fun TokenChip(token: SmsToken, onRoleSelected: (TokenRole) -> Unit) {

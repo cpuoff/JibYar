@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -75,9 +76,13 @@ fun CategoryManagerSheet(
         containerColor = JibColors.Surface,
         dragHandle = { BottomSheetDefaults.DragHandle(color = JibColors.Ring) }
     ) {
+        // نکته‌ی 1.6.0 (فیکس باگ ویدیوی «باز شدن ناقص لیست آیکون‌ها»): کل محتوای شیت اسکرول‌پذیر است
+        // تا بخش انتخاب آیکون که پایین صفحه می‌آید هرگز بریده نشود و گرید آیکون هم بدون اسکرول داخلی کامل دیده شود.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp)
         ) {
@@ -114,10 +119,7 @@ fun CategoryManagerSheet(
                 EmptyText("هنوز دسته‌ای نداری؛ از پایین یکی بساز.")
             } else {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 300.dp)
-                        .verticalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     orderedRows.forEachIndexed { index, row ->
@@ -282,7 +284,7 @@ private fun CategoryManageRow(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CircleIcon(icon = category.icon, size = 38.dp, iconSize = 17)
+        CircleIcon(icon = category.icon, size = 38.dp, iconSize = 17, colorHex = category.color)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(

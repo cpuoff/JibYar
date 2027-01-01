@@ -33,9 +33,11 @@ class Converters {
         CheckEntity::class,
         FinancialNoteEntity::class,
         CategoryRuleEntity::class,
-        ShortcutEntity::class
+        ShortcutEntity::class,
+        AssetEntity::class,
+        CachedRateEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -175,6 +177,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * مهاجرت نسخه‌ی 6 به 7 (نسخه‌ی 1.6.0): حفظ کامل داده‌های کاربر!
+         * - جدول‌های جدید assets و cached_rates (دارایی‌ها و کش نرخ‌ها)
+         * - categories: افزودن color (رنگ اختیاری دسته)
+         * - sms_blocks: افزودن bankLogo (لوگوی دستی بانک)
+         * همه‌چیز با PRAGMA table_info و CREATE TABLE IF NOT EXISTS و بدون DROP/DELETE.
+         */
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val statements = Migration6_7.plan(
+                    categoryColumns = tableColumns(db, "categories"),
+                    smsBlockColumns = tableColumns(db, "sms_blocks")
+                )
+                statements.forEach { db.execSQL(it) }
+            }
+        }
+
         private fun tableColumns(db: SupportSQLiteDatabase, table: String): Set<String> {
             val columns = mutableSetOf<String>()
             try {
@@ -197,7 +216,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "jibyar.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                     .also { INSTANCE = it }
             }

@@ -6,11 +6,16 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.jibyar.app.core.BudgetCalculator
 import com.jibyar.app.core.DebtAndCheckLogic
+import com.jibyar.app.core.MarketCatalog
+import com.jibyar.app.core.MarketRateClient
+import com.jibyar.app.core.MarketRateParser
 import com.jibyar.app.core.JalaliCalendar
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.data.AppDatabase
+import com.jibyar.app.data.AssetEntity
 import com.jibyar.app.data.BackupData
 import com.jibyar.app.data.BudgetEntity
+import com.jibyar.app.data.CachedRateEntity
 import com.jibyar.app.data.CategoryEntity
 import com.jibyar.app.data.CategoryRuleEntity
 import com.jibyar.app.data.CheckEntity
@@ -81,6 +86,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val shortcuts: StateFlow<List<ShortcutEntity>> =
         dao.observeShortcuts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** دارایی‌های کاربر (نسخه‌ی 1.6.0) */
+    val assets: StateFlow<List<AssetEntity>> =
+        dao.observeAssets().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** آخرین نرخ‌های کش‌شده‌ی بازار (لحظه‌ای یا دستی) */
+    val cachedRates: StateFlow<List<CachedRateEntity>> =
+        dao.observeCachedRates().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val rateClient = MarketRateClient()
+
     // ------------------------------------------------------------ تراکنش‌ها
 
     fun saveTransaction(tx: TransactionEntity, onDone: (Long) -> Unit = {}) {
@@ -134,6 +149,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         name: String,
         icon: String,
         parentId: Long? = null,
+        color: String? = null,
         onDone: (Long) -> Unit = {}
     ) {
         val clean = name.trim()
@@ -147,7 +163,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     name = clean,
                     icon = icon.ifBlank { "sparkle" },
                     sortOrder = nextOrder,
-                    parentId = validParent
+                    parentId = validParent,
+                    color = color?.trim()?.takeIf { it.isNotEmpty() }
                 )
             )
             withContext(Dispatchers.Main) { onDone(id) }
@@ -520,6 +537,71 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { dao.deleteCategoryRule(rule) }
     }
 
+    // ------------------------------------------------------------ دارایی‌ها و نرخ‌های بازار
+
+    fun saveAsset(asset: AssetEntity, onDone: () -> Unit = {}) {
+        val clean = asset.copy(
+            code = asset.code.trim(),
+            note = asset.note.trim(),
+            buyPriceToman = asset.buyPriceToman?.takeIf { it > 0L },
+            updatedAt = System.currentTimeMillis()
+        )
+        if (clean.code.isEmpty() || clean.quantity <= 0.0) return
+        viewModelScope.launch {
+            if (clean.id == 0L) dao.insertAsset(clean) else dao.updateAsset(clean)
+            withContext(Dispatchers.Main) { onDone() }
+        }
+    }
+
+    fun deleteAsset(asset: AssetEntity) {
+        viewModelScope.launch { dao.deleteAsset(asset) }
+    }
+
+    /**
+     * به‌روزرسانی لحظه‌ای نرخ‌ها؛ نرخ‌های دستی کاربر دست‌نخورده می‌مانند.
+     * در صورت خطای شبکه، آخرین نرخ‌های کش‌شده در دیتابیس باقی می‌مانند و پیام خطا برگردانده می‌شود.
+     */
+    fun refreshRates(onResult: (success: Boolean, message: String?) -> Unit = { _, _ -> }) {
+        viewModelScope.launch {
+            val result: Pair<Boolean, String?> = withContext(Dispatchers.IO) {
+                try {
+                    val fetched = rateClient.fetchBlocking()
+                    val existing = dao.getCachedRatesOnce()
+                    val merged = MarketRateParser.mergeRates(existing, fetched)
+                    dao.insertCachedRates(merged)
+                    Pair(true, null)
+                } catch (e: Exception) {
+                    Pair(false, e.message ?: "no connection")
+                }
+            }
+            withContext(Dispatchers.Main) { onResult(result.first, result.second) }
+        }
+    }
+
+    /** تنظیم دستی نرخ هر واحد (تومان) برای یک آیتم؛ تا وقتی پاک نشود با به‌روزرسانی بازنویسی نمی‌شود. */
+    fun setManualRate(code: String, priceToman: Long) {
+        if (priceToman <= 0L) return
+        val item = MarketCatalog.find(code) ?: return
+        viewModelScope.launch {
+            dao.upsertCachedRate(
+                CachedRateEntity(
+                    code = item.code,
+                    nameFa = item.nameFa,
+                    priceRaw = priceToman.toDouble(),
+                    priceToman = priceToman,
+                    unit = item.unitFa,
+                    changePercent = null,
+                    updatedAt = System.currentTimeMillis(),
+                    isManual = true
+                )
+            )
+        }
+    }
+
+    fun clearManualRate(code: String) {
+        viewModelScope.launch { dao.deleteCachedRate(code) }
+    }
+
     // ------------------------------------------------------------ میان‌برها
 
     fun saveShortcut(shortcut: ShortcutEntity) {
@@ -545,7 +627,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             checks = dao.getAllChecksOnce(),
             financialNotes = dao.getAllFinancialNotesOnce(),
             budgetPlans = dao.getAllBudgetPlansOnce(),
-            categoryRules = dao.getAllCategoryRulesOnce()
+            categoryRules = dao.getAllCategoryRulesOnce(),
+            assets = dao.getAllAssetsOnce(),
+            cachedRates = dao.getCachedRatesOnce()
         )
     }
 
@@ -574,6 +658,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             dao.clearFinancialNotes()
             dao.clearBudgetPlans()
             dao.clearCategoryRules()
+            dao.clearAssets()
 
             if (data.categories.isNotEmpty()) dao.insertCategories(data.categories)
             if (data.transactions.isNotEmpty()) dao.insertTransactions(data.transactions)
@@ -590,6 +675,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (data.financialNotes.isNotEmpty()) dao.insertFinancialNotes(data.financialNotes)
             if (data.budgetPlans.isNotEmpty()) dao.insertBudgetPlans(data.budgetPlans)
             if (data.categoryRules.isNotEmpty()) dao.insertCategoryRules(data.categoryRules)
+            if (data.assets.isNotEmpty()) dao.insertAssets(data.assets)
+            if (data.cachedRates.isNotEmpty()) {
+                dao.clearCachedRates()
+                dao.insertCachedRates(data.cachedRates)
+            }
         }
         // اگر پشتیبان قدیمی قانونی نداشت، قوانین پیش‌فرض ساخته شوند
         if (dao.countCategoryRules() == 0) {
