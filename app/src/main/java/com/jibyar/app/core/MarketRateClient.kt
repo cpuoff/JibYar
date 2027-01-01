@@ -150,9 +150,9 @@ object MarketRateParser {
     }
 
     /**
-     * تبدیل نرخ‌های خام به ردیف‌های کش‌شده‌ی تومانی برای کاتالوگ ۱۶ آیتمی:
+     * تبدیل نرخ‌های خام به ردیف‌های کش‌شده‌ی تومانی برای کاتالوگ ۱۵ آیتمی:
      * - ارزها، طلا (Gold18) و سکه‌ها: ریال → تقسیم بر ۱۰
-     * - XAUUSD و کریپتو (BTC/ETH): دلار → ضرب در نرخ دلار/تتر به تومان
+     * - کریپتو (BTC/ETH): دلار → ضرب در نرخ دلار/تتر به تومان
      */
     fun buildRates(quotes: List<RawQuote>, updatedAt: Long): List<CachedRateEntity> {
         val byCode = quotes.associateBy { it.code.uppercase() }
@@ -195,9 +195,11 @@ object MarketRateParser {
         existing: List<CachedRateEntity>,
         fetched: List<CachedRateEntity>
     ): List<CachedRateEntity> {
+        val supported = MarketCatalog.items.map { it.code.uppercase() }.toSet()
         val manualCodes = existing.filter { it.isManual }.map { it.code.uppercase() }.toSet()
-        val kept = existing.filter { it.isManual }
-        val fresh = fetched.filter { it.code.uppercase() !in manualCodes }
+        // کدهای حذف‌شده از کاتالوگ (مثل XAUUSD قدیمی) نگه داشته نمی‌شوند؛ بدون حذف داده‌ی کاربر، فقط از نرخ‌ها کنار می‌روند
+        val kept = existing.filter { it.isManual && it.code.uppercase() in supported }
+        val fresh = fetched.filter { it.code.uppercase() !in manualCodes && it.code.uppercase() in supported }
         return (kept + fresh).sortedBy { it.code }
     }
 }

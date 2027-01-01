@@ -195,9 +195,9 @@ class Version160Test {
         assertEquals(4_500_000L, rates["Gold18"]?.priceToman)
         assertEquals(50_000_000L, rates["IMCOIN"]?.priceToman)
 
-        // دلار → تومان با نرخ تتر (مقدم بر دلار)
+        // دلار → تومان با نرخ تتر (مقدم بر دلار)؛ «انس طلا» در 1.6.1 از کاتالوگ حذف شده و نباید نرخ بسازد
         val usdtToman = 3_011_060.0
-        assertEquals((2500 * usdtToman).toLong(), rates["XAUUSD"]?.priceToman)
+        assertNull(rates["XAUUSD"])
         assertEquals((90000 * usdtToman).toLong(), rates["BTC"]?.priceToman)
         assertEquals((3000 * usdtToman).toLong(), rates["ETH"]?.priceToman)
 
@@ -246,17 +246,20 @@ class Version160Test {
     }
 
     @Test
-    fun catalog_has16ItemsInFourCategories() {
-        assertEquals(16, MarketCatalog.items.size)
-        assertEquals(16, MarketCatalog.items.map { it.code }.toSet().size)
+    fun catalog_has15ItemsInFourCategories() {
+        // 1.6.1: «انس طلا» (XAUUSD) حذف شد و ۱۵ آیتم باقی ماند
+        assertEquals(15, MarketCatalog.items.size)
+        assertEquals(15, MarketCatalog.items.map { it.code }.toSet().size)
         assertEquals(7, MarketCatalog.inCategory(AssetCategory.CURRENCY).size)
-        assertEquals(7, MarketCatalog.inCategory(AssetCategory.GOLD_COIN).size)
+        assertEquals(6, MarketCatalog.inCategory(AssetCategory.GOLD_COIN).size)
         assertEquals(2, MarketCatalog.inCategory(AssetCategory.CRYPTO).size)
-        assertEquals(16, MarketCatalog.inCategory(null).size)
+        assertEquals(15, MarketCatalog.inCategory(null).size)
         val codes = MarketCatalog.items.map { it.code }.toSet()
-        listOf("USD", "USDT", "EUR", "GBP", "AED", "TRY", "CNY", "Gold18", "XAUUSD",
+        listOf("USD", "USDT", "EUR", "GBP", "AED", "TRY", "CNY", "Gold18",
             "IMCOIN", "BACOIN", "HACOIN", "QUCOIN", "GRCOIN", "BTC", "ETH")
             .forEach { assertTrue("missing $it", it in codes) }
+        assertFalse("XAUUSD" in codes)
+        assertNull(MarketCatalog.find("XAUUSD"))
     }
 
     // ------------------------------------------------------------ AssetMath

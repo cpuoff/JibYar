@@ -443,12 +443,14 @@ private fun SmsTxCard(
     val typeText = if (isIncome) "واریز" else "برداشت"
     val typeColor = if (isIncome) JibColors.Income else JibColors.Expense
     val sign = if (isIncome) "+" else "−"
-    val date = JalaliDate.fromMillis(tx.createdAt)
-    val dateText = (date?.formatLong() ?: tx.dateJalali) + " • " + Persian.timeOfDay(tx.createdAt)
+    val dateText = remember(tx.createdAt, tx.dateJalali) {
+        val date = JalaliDate.fromMillis(tx.createdAt)
+        (date?.formatLong() ?: tx.dateJalali) + " • " + Persian.timeOfDay(tx.createdAt)
+    }
     val context = LocalContext.current
     val customTitle = tx.customTitle
     val bankName = tx.blockName?.takeIf { it.isNotBlank() }
-    val bankLogo = BankLogos.detect(customTitle, bankName)
+    val bankLogo = remember(customTitle, bankName) { BankLogos.detect(customTitle, bankName) }
     val shownNote = tx.note.trim().takeIf { it.isNotEmpty() && it != bankName && it != customTitle }
 
     JibCard(

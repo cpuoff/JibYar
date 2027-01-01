@@ -412,7 +412,9 @@ private fun SmsBlockCard(
     onManualBalance: () -> Unit
 ) {
     val unit = CurrencyUnit.fromName(block.unit)
-    val blockLogo = BankLogos.resolveForBlock(block.bankLogo, block.name, block.senders)
+    val blockLogo = remember(block.bankLogo, block.name, block.senders) {
+        BankLogos.resolveForBlock(block.bankLogo, block.name, block.senders)
+    }
     JibCard(
         modifier = Modifier.fillMaxWidth(),
         color = JibColors.Surface,

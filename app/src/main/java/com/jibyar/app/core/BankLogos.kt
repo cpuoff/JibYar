@@ -192,6 +192,33 @@ object BankLogos {
 
     fun byKey(key: String?): BankLogo? = key?.lowercase()?.let { byKey[it] }
 
+    private val DIACRITICS = Regex("[\\u064B-\\u065F\\u0670]")
+    private val WHITESPACE = Regex("\\s+")
+
+    // الگوهای نرمال‌شده فقط یک‌بار هنگام بارگذاری کلاس ساخته می‌شوند؛ قبلاً هر بار
+    // detect() روی هر ردیف گزارش، ۳۸ لوگو × همه‌ی نام‌ها را نرمال می‌کرد (علت اصلی کندی).
+    private val normalizedAliases: List<Pair<String, BankLogo>> = all
+        .flatMap { logo -> logo.aliases.map { alias -> normalize(alias) to logo } }
+        .filter { it.first.isNotEmpty() }
+        .sortedByDescending { it.first.length }
+
+    /** تعداد الگوهای نرمال‌شده‌ی پیش‌ساخته (برای تست) */
+    val normalizedAliasCount: Int get() = normalizedAliases.size
+
+    // کش نتیحه‌ی تشخیص برای متن‌های تکراری (مثلاً نام بلوک در صدها ردیف)؛
+    // LinkedHashMap با دسترسی آخر، مانند LRU ساده عمل می‌کند.
+    private const val CACHE_LIMIT = 256
+    private val cache = object : LinkedHashMap<String, BankLogo?>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BankLogo?>?): Boolean =
+            size > CACHE_LIMIT
+    }
+
+    /** پاک‌کردن کش تشخیص (برای تست) */
+    fun clearCache() = synchronized(cache) { cache.clear() }
+
+    /** اندازه‌ی فعلی کش تشخیص (برای تست) */
+    fun cacheSize(): Int = synchronized(cache) { cache.size }
+
     /** متن را برای تطبیق نرمال می‌کند: ی/ك عربی، نیم‌فاصله، ارقام و علائم. */
     fun normalize(input: String): String {
         val sb = StringBuilder(input.length)
@@ -208,13 +235,13 @@ object BankLogos {
         }
         val en = Persian.toEn(sb.toString()).lowercase()
         // حذف اعراب
-        val noDiacritics = en.replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+        val noDiacritics = en.replace(DIACRITICS, "")
         // علائم غیر کلمه → فاصله (حفظ حروف فارسی/عربی/انگلیسی/ارقام)
         val cleaned = StringBuilder(noDiacritics.length)
         for (c in noDiacritics) {
             cleaned.append(if (c.isLetterOrDigit()) c else ' ')
         }
-        return cleaned.toString().replace(Regex("\\s+"), " ").trim()
+        return cleaned.toString().replace(WHITESPACE, " ").trim()
     }
 
     private fun isWordBoundary(text: String, index: Int, endExclusive: Int): Boolean {
@@ -239,18 +266,20 @@ object BankLogos {
         if (text.isNullOrBlank()) return null
         val norm = normalize(text)
         if (norm.isEmpty()) return null
+        synchronized(cache) {
+            if (cache.containsKey(norm)) return cache[norm]
+        }
         var best: BankLogo? = null
         var bestLen = 0
-        for (logo in all) {
-            for (alias in logo.aliases) {
-                val a = normalize(alias)
-                if (a.length <= bestLen) continue
-                if (findAlias(norm, a) >= 0) {
-                    best = logo
-                    bestLen = a.length
-                }
+        for ((aliasNorm, logo) in normalizedAliases) {
+            // چون نزولی مرتب‌اند، به‌محض رسیدن به الگوی کوتاه‌تر از بهترینِ یافته‌شده می‌ایستیم
+            if (aliasNorm.length <= bestLen) break
+            if (findAlias(norm, aliasNorm) >= 0) {
+                best = logo
+                bestLen = aliasNorm.length
             }
         }
+        synchronized(cache) { cache[norm] = best }
         return best
     }
 

@@ -1,5 +1,18 @@
 package com.jibyar.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import com.jibyar.app.R
+import com.jibyar.app.core.BankLogos
+import com.jibyar.app.ui.components.BankLogoBadge
+import com.jibyar.app.ui.components.BankLogoPickerDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -218,6 +231,10 @@ private fun InstallmentCard(
     val finished = installment.paidCount >= installment.totalCount
     val due = if (first != null && !finished) JalaliCalendar.addMonths(first, installment.paidCount) else null
     val daysLeft = due?.let { today.daysUntil(it) }
+    // لوگوی انتخاب‌شده یا تشخیص خودکار از روی عنوان قسط/قبض
+    val logo = remember(installment.logo, installment.title) {
+        BankLogos.byKey(installment.logo) ?: BankLogos.findInText(installment.title)
+    }
 
     JibCard(
         modifier = Modifier.fillMaxWidth(),
@@ -226,6 +243,10 @@ private fun InstallmentCard(
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (logo != null) {
+                    BankLogoBadge(logo = logo, size = 38.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
                 Column(Modifier.weight(1f)) {
                     Text(
                         installment.title.ifBlank { "بدون عنوان" },
@@ -318,6 +339,11 @@ private fun InstallmentEditorDialog(
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var message by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var logoKey by remember { mutableStateOf(existing?.logo) }
+    var showLogoPicker by remember { mutableStateOf(false) }
+    val resolvedLogo = remember(logoKey, title) {
+        BankLogos.byKey(logoKey) ?: BankLogos.findInText(title)
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -346,6 +372,54 @@ private fun InstallmentEditorDialog(
                     placeholder = if (isBill) "عنوان، مثلاً قبض برق" else "عنوان، مثلاً قسط وام مسکن",
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(Modifier.height(8.dp))
+
+                // ---------- لوگوی قسط/قبض (اختیاری؛ پیش‌فرض تشخیص خودکار از روی عنوان) ----------
+                JibCard(modifier = Modifier.fillMaxWidth(), onClick = { showLogoPicker = true }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (resolvedLogo != null) {
+                            BankLogoBadge(logo = resolvedLogo, size = 38.dp)
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(JibColors.SurfaceHi),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_ph_bank),
+                                    contentDescription = null,
+                                    tint = JibColors.TextSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = when {
+                                    BankLogos.byKey(logoKey) != null -> "لوگوی انتخابی: ${resolvedLogo?.nameFa ?: logoKey}"
+                                    resolvedLogo != null -> "لوگوی خودکار: ${resolvedLogo.nameFa}"
+                                    else -> "لوگوی ${if (isBill) "قبض" else "قسط"}"
+                                },
+                                color = JibColors.TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "اختیاری — اگر انتخاب نکنی از روی عنوان تشخیص داده می‌شود",
+                                color = JibColors.TextSecondary,
+                                fontSize = 10.sp,
+                                lineHeight = 15.sp
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text("تغییر", color = JibColors.AccentSoft, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
 
                 JibTextField(
@@ -445,7 +519,8 @@ private fun InstallmentEditorDialog(
                                         remindHour = remindHour,
                                         note = note.trim(),
                                         createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                                        kind = if (isBill) InstallmentKind.BILL else InstallmentKind.INSTALLMENT
+                                        kind = if (isBill) InstallmentKind.BILL else InstallmentKind.INSTALLMENT,
+                                        logo = logoKey
                                     )
                                 )
                             }
@@ -472,6 +547,20 @@ private fun InstallmentEditorDialog(
                 }
             }
         }
+    }
+
+    if (showLogoPicker) {
+        BankLogoPickerDialog(
+            selectedKey = logoKey,
+            autoLogo = BankLogos.findInText(title),
+            onSelect = { key ->
+                logoKey = key
+                showLogoPicker = false
+            },
+            onDismiss = { showLogoPicker = false },
+            title = "لوگوی بانک یا سرویس",
+            subtitle = "پیش‌فرض خودکار از روی عنوان «$kindLabel» تشخیص داده می‌شود؛ می‌توانی دستی هم انتخاب کنی."
+        )
     }
 
     if (showDeleteConfirm && existing != null) {

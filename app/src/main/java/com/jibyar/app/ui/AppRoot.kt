@@ -216,7 +216,7 @@ fun AppRoot(
                 }
 
                 composable("reports") {
-                    ReportsScreen(vm = vm, onOpenTx = { detailTxId = it.id })
+                    ReportsScreen(vm = vm)
                 }
 
                 composable("more") {

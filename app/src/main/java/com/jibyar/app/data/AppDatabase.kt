@@ -37,7 +37,7 @@ class Converters {
         AssetEntity::class,
         CachedRateEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -194,6 +194,17 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * مهاجرت نسخه‌ی 7 به 8 (نسخه‌ی 1.6.1): حفظ کامل داده‌های کاربر!
+         * - installments: افزودن ستون nullable «logo» برای لوگوی انتخابی قسط/قبض
+         * با PRAGMA table_info و ALTER TABLE و بدون DROP/DELETE.
+         */
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Migration7_8.plan(tableColumns(db, "installments")).forEach { db.execSQL(it) }
+            }
+        }
+
         private fun tableColumns(db: SupportSQLiteDatabase, table: String): Set<String> {
             val columns = mutableSetOf<String>()
             try {
@@ -216,7 +227,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "jibyar.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .build()
                     .also { INSTANCE = it }
             }

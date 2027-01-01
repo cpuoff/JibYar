@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,16 +20,18 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
 import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -60,6 +63,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jibyar.app.core.CategoryBreakdownItem
 import com.jibyar.app.core.ChartTooltip
 import com.jibyar.app.core.ChartTooltipInfo
 import com.jibyar.app.core.ChartTooltipModel
@@ -75,14 +79,14 @@ import com.jibyar.app.ui.components.CircleIcon
 import com.jibyar.app.ui.components.EmptyText
 import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibHeader
-import com.jibyar.app.ui.components.JibTextField
 import com.jibyar.app.ui.components.PillButton
 import com.jibyar.app.ui.components.ProgressBar
 import com.jibyar.app.ui.components.SegmentedTabs
 import com.jibyar.app.ui.components.SectionTitle
-import com.jibyar.app.ui.components.TransactionRow
 import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -111,35 +115,210 @@ fun rememberAnalyticsFilterState(): AnalyticsFilterState {
     ) { AnalyticsFilterState(false, today.year, today.month) }
 }
 
+/** صفحه‌ی «گزارش» نسخه‌ی 1.6.1 — یکپارچه با «نمودارها و آمار» و مبتنی بر LazyColumn */
+@Composable
+fun ReportsScreen(vm: MainViewModel) {
+    val filter = rememberAnalyticsFilterState()
+    AnalyticsUnifiedScreen(
+        vm = vm,
+        filter = filter,
+        title = null,
+        showBack = false,
+        onBack = {},
+        showDetails = true
+    )
+}
+
 /** صفحه‌ی مستقل «نمودارها و آمار» (از «بیشتر») — همان محتوای یکپارچه‌ی صفحه‌ی گزارش */
 @Composable
 fun AnalyticsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val filter = rememberAnalyticsFilterState()
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-    ) {
-        JibHeader(title = "نمودارها و آمار", showBack = true, onBack = onBack)
-        Spacer(Modifier.height(10.dp))
-        AnalyticsContent(vm = vm, filter = filter, showDetails = true)
-        Spacer(Modifier.height(28.dp))
-    }
+    AnalyticsUnifiedScreen(
+        vm = vm,
+        filter = filter,
+        title = "نمودارها و آمار",
+        showBack = true,
+        onBack = onBack,
+        showDetails = true
+    )
 }
 
 /**
- * محتوای یکپارچه‌ی گزارش و نمودارها (نسخه‌ی 1.6.0).
- * سوییچر «گزارش ماه | نمودارها و آمار» حذف شده؛ صفحه مستقیم با نمودارها باز می‌شود و
- * بخش‌های «هزینه‌ی بازه به تفکیک دسته» و «ریز ثبت‌ها + جستجو در همان بازه» پایین آن می‌آیند.
+ * همه‌ی داده‌های محاسبه‌شده‌ی یک بازه (نمودارها، دونات، MoM، رکوردها، تفکیک دسته و ریز ثبت‌ها).
+ * این محاسبات در [computeAnalytics] روی Dispatchers.Default انجام می‌شوند تا تغییر تب
+ * ماهانه/سالانه هیچ‌وقت Main Thread را فریز نکند.
  */
+private data class AnalyticsComputed(
+    val yearly: Boolean,
+    val year: Int,
+    val month: Int,
+    val totalExpense: Long = 0L,
+    val totalIncome: Long = 0L,
+    val totalCount: Int = 0,
+    val dailyExpense: List<Long> = emptyList(),
+    val dailyIncome: List<Long> = emptyList(),
+    val dailyCount: List<Int> = emptyList(),
+    val monthlyExpense: List<Long> = emptyList(),
+    val monthlyIncome: List<Long> = emptyList(),
+    val monthlyCount: List<Int> = emptyList(),
+    val prevExpense: Long = 0L,
+    val prevIncome: Long = 0L,
+    val slices: List<CategorySlice> = emptyList(),
+    val statCards: List<StatCardData> = emptyList(),
+    val rangeTx: List<TransactionEntity> = emptyList(),
+    val breakdown: List<CategoryBreakdownItem> = emptyList(),
+    val expenseTotal: Long = 0L,
+    val label: String = ""
+)
+
+private fun buildSlices(rangeTx: List<TransactionEntity>, categories: List<CategoryEntity>): List<CategorySlice> {
+    val catMap = categories.associateBy { it.id }
+    val grouped = rangeTx.filter { it.type == TxType.EXPENSE }.groupBy { it.categoryId ?: 0L }
+    val total = grouped.values.sumOf { list -> list.sumOf { it.amount } }.coerceAtLeast(1L)
+    return grouped.entries
+        .map { (catId, list) ->
+            val cat = catMap[catId]
+            val amount = list.sumOf { it.amount }
+            Triple(cat?.name ?: "بدون دسته", cat?.icon ?: "envelope_simple", amount) to (amount.toFloat() / total)
+        }
+        .sortedByDescending { it.first.third }
+        .mapIndexed { index, (info, fraction) ->
+            CategorySlice(
+                label = info.first,
+                icon = info.second,
+                total = info.third,
+                fraction = fraction,
+                color = JibColors.ChartPalette[index % JibColors.ChartPalette.size]
+            )
+        }
+}
+
+private fun computeAnalytics(
+    transactions: List<TransactionEntity>,
+    categories: List<CategoryEntity>,
+    yearly: Boolean,
+    year: Int,
+    month: Int
+): AnalyticsComputed {
+    val rangeTx = ReportsLogic.rangeTransactions(transactions, yearly, year, month)
+    val breakdown = ReportsLogic.expenseBreakdown(rangeTx, categories)
+    val expenseTotal = ReportsLogic.totalExpense(rangeTx)
+    val label = ReportsLogic.rangeLabel(yearly, year, month)
+    val slices = buildSlices(rangeTx, categories)
+
+    if (yearly) {
+        val monthlyExpense = LongArray(12)
+        val monthlyIncome = LongArray(12)
+        val monthlyCount = IntArray(12)
+        for (tx in rangeTx) {
+            val m = JalaliDate.fromIso(tx.dateJalali)?.month ?: continue
+            if (m !in 1..12) continue
+            monthlyCount[m - 1] += 1
+            when (tx.type) {
+                TxType.EXPENSE -> monthlyExpense[m - 1] += tx.amount
+                TxType.INCOME -> monthlyIncome[m - 1] += tx.amount
+            }
+        }
+        val totalExpense = monthlyExpense.sum()
+        val totalIncome = monthlyIncome.sum()
+        val cards = listOf(
+            yearlyCountCard(monthlyCount),
+            yearlyExtremeCard("بیشترین خرج", monthlyExpense, JibColors.Expense),
+            yearlyExtremeCard("بیشترین واریزی", monthlyIncome, JibColors.Income),
+            StatCardData(
+                title = "میانگین خرج ماهانه",
+                value = if (totalExpense == 0L) "—" else Persian.moneyT(totalExpense / 12),
+                subtitle = "در 12 ماه سال",
+                accent = JibColors.Warning
+            )
+        )
+        return AnalyticsComputed(
+            yearly = true,
+            year = year,
+            month = month,
+            totalExpense = totalExpense,
+            totalIncome = totalIncome,
+            totalCount = monthlyCount.sum(),
+            monthlyExpense = monthlyExpense.toList(),
+            monthlyIncome = monthlyIncome.toList(),
+            monthlyCount = monthlyCount.toList(),
+            slices = slices,
+            statCards = cards,
+            rangeTx = rangeTx,
+            breakdown = breakdown,
+            expenseTotal = expenseTotal,
+            label = label
+        )
+    }
+
+    val days = JalaliCalendar.monthLength(year, month)
+    val dailyExpense = LongArray(days)
+    val dailyIncome = LongArray(days)
+    val dailyCount = IntArray(days)
+    for (tx in rangeTx) {
+        val d = JalaliDate.fromIso(tx.dateJalali)?.day ?: continue
+        if (d !in 1..days) continue
+        dailyCount[d - 1] += 1
+        when (tx.type) {
+            TxType.EXPENSE -> dailyExpense[d - 1] += tx.amount
+            TxType.INCOME -> dailyIncome[d - 1] += tx.amount
+        }
+    }
+    val totalExpense = dailyExpense.sum()
+    val totalIncome = dailyIncome.sum()
+
+    // مقایسه با ماه قبل (Month-over-Month)
+    val prevKey = JalaliDate(year, month, 1).plusMonths(-1).monthKey()
+    var prevExpense = 0L
+    var prevIncome = 0L
+    for (tx in transactions) {
+        if (!tx.dateJalali.startsWith(prevKey)) continue
+        when (tx.type) {
+            TxType.EXPENSE -> prevExpense += tx.amount
+            TxType.INCOME -> prevIncome += tx.amount
+        }
+    }
+
+    val cards = listOf(
+        monthlyCountCard(dailyCount, days),
+        monthlyExtremeCard("بیشترین خرج", dailyExpense, days, month, JibColors.Expense),
+        monthlyExtremeCard("بیشترین واریزی", dailyIncome, days, month, JibColors.Income),
+        StatCardData(
+            title = "میانگین خرج روزانه",
+            value = if (totalExpense == 0L) "—" else Persian.moneyT(totalExpense / days.coerceAtLeast(1)),
+            subtitle = "در $days روز ماه",
+            accent = JibColors.Warning
+        )
+    )
+    return AnalyticsComputed(
+        yearly = false,
+        year = year,
+        month = month,
+        totalExpense = totalExpense,
+        totalIncome = totalIncome,
+        totalCount = dailyCount.sum(),
+        dailyExpense = dailyExpense.toList(),
+        dailyIncome = dailyIncome.toList(),
+        dailyCount = dailyCount.toList(),
+        prevExpense = prevExpense,
+        prevIncome = prevIncome,
+        slices = slices,
+        statCards = cards,
+        rangeTx = rangeTx,
+        breakdown = breakdown,
+        expenseTotal = expenseTotal,
+        label = label
+    )
+}
+
 @Composable
-fun AnalyticsContent(
+private fun AnalyticsUnifiedScreen(
     vm: MainViewModel,
-    modifier: Modifier = Modifier,
-    filter: AnalyticsFilterState = rememberAnalyticsFilterState(),
-    showDetails: Boolean = false,
-    onOpenTx: ((TransactionEntity) -> Unit)? = null
+    filter: AnalyticsFilterState,
+    title: String?,
+    showBack: Boolean,
+    onBack: () -> Unit,
+    showDetails: Boolean
 ) {
     val transactions by vm.transactions.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
@@ -147,191 +326,371 @@ fun AnalyticsContent(
     val yearly = filter.yearly
     val year = filter.year
     val month = filter.month
+    val isLight = JibColors.isLight
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        SegmentedTabs(
-            options = listOf("ماهانه", "سالانه"),
-            selectedIndex = if (yearly) 1 else 0,
-            onSelect = { filter.yearly = it == 1 }
-        )
+    // محاسبه‌ی سنگین بازه روی Dispatchers.Default؛ تا رسیدن نتیجه‌ی تازه، داده‌ی قبلی نمایش داده می‌شود
+    val computed by produceState(
+        initialValue = AnalyticsComputed(yearly = yearly, year = year, month = month),
+        transactions, categories, yearly, year, month, isLight
+    ) {
+        value = withContext(Dispatchers.Default) {
+            computeAnalytics(transactions, categories, yearly, year, month)
+        }
+    }
 
-        Spacer(Modifier.height(12.dp))
+    val categoryMap = remember(categories) { categories.associateBy { it.id } }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PillButton(
-                text = if (yearly) "سال قبل" else "ماه قبل",
-                onClick = {
-                    if (yearly) {
-                        filter.year -= 1
-                    } else if (month == 1) {
-                        filter.month = 12
-                        filter.year -= 1
-                    } else {
-                        filter.month -= 1
-                    }
-                },
-                background = JibColors.Surface,
-                contentColor = JibColors.TextPrimary,
-                borderColor = JibColors.Hairline,
-                height = 42.dp,
-                fontSize = 12,
-                bold = false,
-                modifier = Modifier.width(84.dp)
-            )
-            Text(
-                text = if (yearly) "سال $year" else "${JalaliCalendar.monthName(month)} $year",
-                color = JibColors.TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f)
-            )
-            PillButton(
-                text = if (yearly) "سال بعد" else "ماه بعد",
-                onClick = {
-                    if (yearly) {
-                        filter.year += 1
-                    } else if (month == 12) {
-                        filter.month = 1
-                        filter.year += 1
-                    } else {
-                        filter.month += 1
-                    }
-                },
-                background = JibColors.Surface,
-                contentColor = JibColors.TextPrimary,
-                borderColor = JibColors.Hairline,
-                height = 42.dp,
-                fontSize = 12,
-                bold = false,
-                modifier = Modifier.width(84.dp)
-            )
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp)
+    ) {
+        item(key = "header") {
+            Column {
+                JibHeader(title = title, showBack = showBack, onBack = onBack)
+                Spacer(Modifier.height(if (title == null) 8.dp else 10.dp))
+            }
         }
 
-        Spacer(Modifier.height(16.dp))
+        item(key = "filters") {
+            Column(Modifier.fillMaxWidth()) {
+                SegmentedTabs(
+                    options = listOf("ماهانه", "سالانه"),
+                    selectedIndex = if (yearly) 1 else 0,
+                    onSelect = { filter.yearly = it == 1 }
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PillButton(
+                        text = if (yearly) "سال قبل" else "ماه قبل",
+                        onClick = {
+                            if (yearly) {
+                                filter.year -= 1
+                            } else if (month == 1) {
+                                filter.month = 12
+                                filter.year -= 1
+                            } else {
+                                filter.month -= 1
+                            }
+                        },
+                        background = JibColors.Surface,
+                        contentColor = JibColors.TextPrimary,
+                        borderColor = JibColors.Hairline,
+                        height = 42.dp,
+                        fontSize = 12,
+                        bold = false,
+                        modifier = Modifier.width(84.dp)
+                    )
+                    Text(
+                        text = if (yearly) "سال $year" else "${JalaliCalendar.monthName(month)} $year",
+                        color = JibColors.TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PillButton(
+                        text = if (yearly) "سال بعد" else "ماه بعد",
+                        onClick = {
+                            if (yearly) {
+                                filter.year += 1
+                            } else if (month == 12) {
+                                filter.month = 1
+                                filter.year += 1
+                            } else {
+                                filter.month += 1
+                            }
+                        },
+                        background = JibColors.Surface,
+                        contentColor = JibColors.TextPrimary,
+                        borderColor = JibColors.Hairline,
+                        height = 42.dp,
+                        fontSize = 12,
+                        bold = false,
+                        modifier = Modifier.width(84.dp)
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
 
-        if (yearly) {
-            YearlyAnalytics(transactions = transactions, categories = categories, year = year)
-        } else {
-            MonthlyAnalytics(transactions = transactions, categories = categories, year = year, month = month)
+        item(key = "charts") {
+            if (computed.yearly) {
+                YearlyCharts(c = computed)
+            } else {
+                MonthlyCharts(c = computed)
+            }
         }
 
         if (showDetails) {
-            Spacer(Modifier.height(22.dp))
-            RangeDetails(
-                transactions = transactions,
-                categories = categories,
-                yearly = yearly,
-                year = year,
-                month = month,
-                onOpenTx = onOpenTx
-            )
+            item(key = "breakdown-header") {
+                Column(Modifier.fillMaxWidth()) {
+                    Spacer(Modifier.height(22.dp))
+                    SectionTitle(text = "هزینه‌ی ${computed.label} به تفکیک دسته")
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "جمع هزینه: ${Persian.moneyT(computed.expenseTotal)}",
+                        color = JibColors.TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    if (computed.breakdown.isEmpty()) {
+                        EmptyText("برای این بازه هنوز هزینه‌ای ثبت نشده.")
+                    }
+                }
+            }
+            if (computed.breakdown.isNotEmpty()) {
+                items(
+                    items = computed.breakdown,
+                    key = { "cat-${it.categoryId ?: 0L}" }
+                ) { item ->
+                    val cat = item.categoryId?.let { categoryMap[it] }
+                    BreakdownRow(
+                        item = item,
+                        colorHex = cat?.color,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
+                }
+            }
+        }
+
+        item(key = "footer") {
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
 
-/** بخش‌های ریز داده‌ی بازه‌ی انتخاب‌شده: هزینه به تفکیک دسته + ریز ثبت‌ها با جستجو در همان بازه */
 @Composable
-private fun RangeDetails(
-    transactions: List<TransactionEntity>,
-    categories: List<CategoryEntity>,
-    yearly: Boolean,
-    year: Int,
-    month: Int,
-    onOpenTx: ((TransactionEntity) -> Unit)?
-) {
-    var query by rememberSaveable(yearly, year, month) { mutableStateOf("") }
-    val rangeTx = remember(transactions, yearly, year, month) {
-        ReportsLogic.rangeTransactions(transactions, yearly, year, month)
-    }
-    val breakdown = remember(rangeTx, categories) {
-        ReportsLogic.expenseBreakdown(rangeTx, categories)
-    }
-    val expenseTotal = remember(rangeTx) { ReportsLogic.totalExpense(rangeTx) }
-    val filtered = remember(rangeTx, query, categories) {
-        ReportsLogic.searchInRange(rangeTx, query, categories)
-    }
-    val categoryMap = remember(categories) { categories.associateBy { it.id } }
-    val label = ReportsLogic.rangeLabel(yearly, year, month)
-
-    // ---------- هزینه‌ی بازه به تفکیک دسته ----------
-    SectionTitle(text = "هزینه‌ی $label به تفکیک دسته")
-    Spacer(Modifier.height(6.dp))
-    Text(
-        text = "جمع هزینه: ${Persian.moneyT(expenseTotal)}",
-        color = JibColors.TextPrimary,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Bold
-    )
-    Spacer(Modifier.height(10.dp))
-    if (breakdown.isEmpty()) {
-        EmptyText("برای این بازه هنوز هزینه‌ای ثبت نشده.")
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            breakdown.forEach { item ->
-                val cat = item.categoryId?.let { categoryMap[it] }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircleIcon(
-                        icon = item.icon,
-                        size = 38.dp,
-                        iconSize = 17,
-                        colorHex = cat?.color
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = item.categoryName,
-                                color = JibColors.TextPrimary,
-                                fontSize = 13.sp
-                            )
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = Persian.moneyT(item.total),
-                                color = JibColors.TextSecondary,
-                                fontSize = 12.sp
-                            )
-                        }
-                        Spacer(Modifier.height(5.dp))
-                        ProgressBar(fraction = item.fraction, color = JibColors.Accent, height = 6.dp)
-                    }
-                }
-            }
-        }
-    }
-
-    Spacer(Modifier.height(22.dp))
-
-    // ---------- ریز ثبت‌ها + جستجو در همان بازه ----------
-    SectionTitle(text = "ریز ثبت‌ها ($label)")
-    Spacer(Modifier.height(10.dp))
-    JibTextField(
-        value = query,
-        onValueChange = { query = it },
-        placeholder = "جستجو در ثبت‌های $label",
-        modifier = Modifier.fillMaxWidth()
-    )
-    Spacer(Modifier.height(10.dp))
-    if (filtered.isEmpty()) {
-        EmptyText(if (query.isBlank()) "برای این بازه چیزی ثبت نشده." else "چیزی با این جستجو پیدا نشد.")
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            filtered.forEach { tx ->
-                TransactionRow(
-                    tx = tx,
-                    category = tx.categoryId?.let { categoryMap[it] },
-                    onClick = { onOpenTx?.invoke(tx) }
+private fun BreakdownRow(item: CategoryBreakdownItem, colorHex: String?, modifier: Modifier = Modifier) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        CircleIcon(
+            icon = item.icon,
+            size = 38.dp,
+            iconSize = 17,
+            colorHex = colorHex
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = item.categoryName,
+                    color = JibColors.TextPrimary,
+                    fontSize = 13.sp
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = Persian.moneyT(item.total),
+                    color = JibColors.TextSecondary,
+                    fontSize = 12.sp
                 )
             }
+            Spacer(Modifier.height(5.dp))
+            ProgressBar(fraction = item.fraction, color = JibColors.Accent, height = 6.dp)
         }
     }
 }
 
 // ---------------------------------------------------------------- ماهانه
+
+@Composable
+private fun MonthlyCharts(c: AnalyticsComputed) {
+    val year = c.year
+    val month = c.month
+    val days = c.dailyExpense.size
+    val prevDate = remember(year, month) { JalaliDate(year, month, 1).plusMonths(-1) }
+    var selectedDay by remember(year, month) { mutableStateOf<Int?>(null) }
+
+    Column(Modifier.fillMaxWidth()) {
+        // ---------- نمودار روزانه خرج و واریز ----------
+        JibCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "خرج و واریز روزانه",
+                        color = JibColors.TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    LegendDot(color = JibColors.Income, label = "واریز")
+                    Spacer(Modifier.width(10.dp))
+                    LegendDot(color = JibColors.Expense, label = "خرج")
+                }
+                Spacer(Modifier.height(8.dp))
+                if (c.totalExpense == 0L && c.totalIncome == 0L) {
+                    EmptyText("این ماه هنوز تراکنشی ثبت نشده.")
+                } else {
+                    DailyBarChart(
+                        expense = c.dailyExpense,
+                        income = c.dailyIncome,
+                        count = c.dailyCount,
+                        month = month,
+                        year = year,
+                        selectedIndex = selectedDay,
+                        onSelect = { selectedDay = it }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // ---------- نمودار دونات دسته‌ها ----------
+        SectionTitle("سهم دسته‌ها از خرج ماه")
+        Spacer(Modifier.height(8.dp))
+        JibCard(modifier = Modifier.fillMaxWidth()) {
+            if (c.slices.isEmpty() || c.totalExpense == 0L) {
+                EmptyText("برای نمایش نمودار دسته‌ها، اول این ماه هزینه‌ای ثبت کن.")
+            } else {
+                CategoryDonutChart(slices = c.slices, total = c.totalExpense)
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // ---------- مقایسه با ماه قبل (MoM) ----------
+        SectionTitle("مقایسه با ماه قبل")
+        Spacer(Modifier.height(8.dp))
+        JibCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "${JalaliCalendar.monthName(month)} $year در برابر ${prevDate.formatMonthYear()}",
+                    color = JibColors.TextSecondary,
+                    fontSize = 11.sp
+                )
+                MomRow(
+                    label = "برداشت",
+                    current = c.totalExpense,
+                    previous = c.prevExpense,
+                    goodWhenHigher = false
+                )
+                MomRow(
+                    label = "واریز",
+                    current = c.totalIncome,
+                    previous = c.prevIncome,
+                    goodWhenHigher = true
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // ---------- تراز دخل‌وخرج و نرخ پس‌انداز ----------
+        val netBalance = c.totalIncome - c.totalExpense
+        val savingsRate = if (c.totalIncome > 0L) (netBalance.toDouble() / c.totalIncome.toDouble() * 100.0) else null
+        SectionTitle("تراز دخل‌وخرج")
+        Spacer(Modifier.height(8.dp))
+        JibCard(modifier = Modifier.fillMaxWidth(), color = JibColors.Surface) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BalanceRow("درآمد کل ماه", Persian.moneyT(c.totalIncome), JibColors.Income)
+                BalanceRow("هزینه کل ماه", Persian.moneyT(c.totalExpense), JibColors.Expense)
+                Box(Modifier.fillMaxWidth().height(1.dp).background(JibColors.Hairline))
+                BalanceRow(
+                    label = if (netBalance >= 0) "تراز (سود)" else "تراز (کسری)",
+                    value = (if (netBalance >= 0) "+" else "−") + Persian.moneyT(kotlin.math.abs(netBalance)),
+                    color = if (netBalance >= 0) JibColors.Income else JibColors.Expense,
+                    bold = true
+                )
+                BalanceRow(
+                    label = "نرخ پس‌انداز",
+                    value = if (savingsRate == null) "—" else {
+                        val rounded = kotlin.math.round(savingsRate * 10) / 10
+                        "$rounded٪"
+                    },
+                    color = if (savingsRate != null && savingsRate >= 0) JibColors.AccentSoft else JibColors.Warning,
+                    bold = true
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // ---------- کارت‌های رکورد ----------
+        SectionTitle("رکوردها")
+        Spacer(Modifier.height(8.dp))
+        StatsGrid(c.statCards)
+
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "جمع ماه: خرج ${Persian.moneyT(c.totalExpense)} • واریز ${Persian.moneyT(c.totalIncome)} • ${c.totalCount} تراکنش",
+            color = JibColors.TextSecondary,
+            fontSize = 11.sp,
+            lineHeight = 18.sp
+        )
+        Spacer(Modifier.height(2.dp))
+    }
+}
+
+// ---------------------------------------------------------------- سالانه
+
+@Composable
+private fun YearlyCharts(c: AnalyticsComputed) {
+    val year = c.year
+    var selectedMonth by remember(year) { mutableStateOf<Int?>(null) }
+
+    Column(Modifier.fillMaxWidth()) {
+        // ---------- نمودار ستونی گروهی ۱۲ ماه ----------
+        JibCard(modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "درآمد و خرج 12 ماه سال $year",
+                        color = JibColors.TextPrimary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    LegendDot(color = JibColors.Income, label = "درآمد")
+                    Spacer(Modifier.width(10.dp))
+                    LegendDot(color = JibColors.Expense, label = "خرج")
+                }
+                Spacer(Modifier.height(8.dp))
+                if (c.totalExpense == 0L && c.totalIncome == 0L) {
+                    EmptyText("در این سال هنوز تراکنشی ثبت نشده.")
+                } else {
+                    YearlyGroupedBarChart(
+                        income = c.monthlyIncome,
+                        expense = c.monthlyExpense,
+                        count = c.monthlyCount,
+                        selectedIndex = selectedMonth,
+                        onSelect = { selectedMonth = it }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        SectionTitle("سهم دسته‌ها از خرج سال")
+        Spacer(Modifier.height(8.dp))
+        JibCard(modifier = Modifier.fillMaxWidth()) {
+            if (c.slices.isEmpty() || c.totalExpense == 0L) {
+                EmptyText("برای نمایش نمودار دسته‌ها، اول در این سال هزینه‌ای ثبت کن.")
+            } else {
+                CategoryDonutChart(slices = c.slices, total = c.totalExpense)
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        SectionTitle("رکوردها")
+        Spacer(Modifier.height(8.dp))
+        StatsGrid(c.statCards)
+
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = "جمع سال: خرج ${Persian.moneyT(c.totalExpense)} • درآمد ${Persian.moneyT(c.totalIncome)} • ${c.totalCount} تراکنش",
+            color = JibColors.TextSecondary,
+            fontSize = 11.sp,
+            lineHeight = 18.sp
+        )
+        Spacer(Modifier.height(2.dp))
+    }
+}
 
 private data class CategorySlice(
     val label: String,
@@ -348,210 +707,6 @@ private data class StatCardData(
     val accent: Color
 )
 
-@Composable
-private fun MonthlyAnalytics(
-    transactions: List<TransactionEntity>,
-    categories: List<CategoryEntity>,
-    year: Int,
-    month: Int
-) {
-    val monthKey = JalaliDate(year, month, 1).monthKey()
-    val days = JalaliCalendar.monthLength(year, month)
-    val monthTx = remember(transactions, monthKey) {
-        transactions.filter { it.dateJalali.startsWith(monthKey) }
-    }
-
-    val dailyExpense = remember(monthTx, days) {
-        val arr = LongArray(days)
-        monthTx.filter { it.type == TxType.EXPENSE }.forEach { tx ->
-            val d = JalaliDate.fromIso(tx.dateJalali)?.day ?: return@forEach
-            if (d in 1..days) arr[d - 1] += tx.amount
-        }
-        arr
-    }
-    val dailyIncome = remember(monthTx, days) {
-        val arr = LongArray(days)
-        monthTx.filter { it.type == TxType.INCOME }.forEach { tx ->
-            val d = JalaliDate.fromIso(tx.dateJalali)?.day ?: return@forEach
-            if (d in 1..days) arr[d - 1] += tx.amount
-        }
-        arr
-    }
-    val dailyCount = remember(monthTx, days) {
-        val arr = IntArray(days)
-        monthTx.forEach { tx ->
-            val d = JalaliDate.fromIso(tx.dateJalali)?.day ?: return@forEach
-            if (d in 1..days) arr[d - 1] += 1
-        }
-        arr
-    }
-
-    val totalExpense = dailyExpense.sum()
-    val totalIncome = dailyIncome.sum()
-    val totalCount = dailyCount.sum()
-
-    // ---------- مقایسه با ماه قبل (Month-over-Month) و تراز دخل‌وخرج ----------
-    val prevDate = remember(year, month) { JalaliDate(year, month, 1).plusMonths(-1) }
-    val prevMonthKey = prevDate.monthKey()
-    val prevMonthTx = remember(transactions, prevMonthKey) {
-        transactions.filter { it.dateJalali.startsWith(prevMonthKey) }
-    }
-    val prevExpense = remember(prevMonthTx) { prevMonthTx.filter { it.type == TxType.EXPENSE }.sumOf { it.amount } }
-    val prevIncome = remember(prevMonthTx) { prevMonthTx.filter { it.type == TxType.INCOME }.sumOf { it.amount } }
-
-    val slices = remember(monthTx, categories) {
-        val catMap = categories.associateBy { it.id }
-        val grouped = monthTx.filter { it.type == TxType.EXPENSE }.groupBy { it.categoryId ?: 0L }
-        val total = grouped.values.sumOf { list -> list.sumOf { it.amount } }.coerceAtLeast(1L)
-        grouped.entries
-            .map { (catId, list) ->
-                val cat = catMap[catId]
-                val amount = list.sumOf { it.amount }
-                Triple(cat?.name ?: "بدون دسته", cat?.icon ?: "envelope_simple", amount) to (amount.toFloat() / total)
-            }
-            .sortedByDescending { it.first.third }
-            .mapIndexed { index, (info, fraction) ->
-                CategorySlice(
-                    label = info.first,
-                    icon = info.second,
-                    total = info.third,
-                    fraction = fraction,
-                    color = JibColors.ChartPalette[index % JibColors.ChartPalette.size]
-                )
-            }
-    }
-
-    // ---------- نمودار روزانه خرج و واریز ----------
-    var selectedDay by remember(year, month) { mutableStateOf<Int?>(null) }
-
-    JibCard(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "خرج و واریز روزانه",
-                    color = JibColors.TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                LegendDot(color = JibColors.Income, label = "واریز")
-                Spacer(Modifier.width(10.dp))
-                LegendDot(color = JibColors.Expense, label = "خرج")
-            }
-            Spacer(Modifier.height(8.dp))
-            if (totalExpense == 0L && totalIncome == 0L) {
-                EmptyText("این ماه هنوز تراکنشی ثبت نشده.")
-            } else {
-                DailyBarChart(
-                    expense = dailyExpense.toList(),
-                    income = dailyIncome.toList(),
-                    count = dailyCount.toList(),
-                    month = month,
-                    year = year,
-                    selectedIndex = selectedDay,
-                    onSelect = { selectedDay = it }
-                )
-            }
-        }
-    }
-
-    Spacer(Modifier.height(14.dp))
-
-    // ---------- نمودار دونات دسته‌ها ----------
-    SectionTitle("سهم دسته‌ها از خرج ماه")
-    Spacer(Modifier.height(8.dp))
-    JibCard(modifier = Modifier.fillMaxWidth()) {
-        if (slices.isEmpty() || totalExpense == 0L) {
-            EmptyText("برای نمایش نمودار دسته‌ها، اول این ماه هزینه‌ای ثبت کن.")
-        } else {
-            CategoryDonutChart(slices = slices, total = totalExpense)
-        }
-    }
-
-    Spacer(Modifier.height(16.dp))
-
-    // ---------- مقایسه با ماه قبل (MoM) ----------
-    SectionTitle("مقایسه با ماه قبل")
-    Spacer(Modifier.height(8.dp))
-    JibCard(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = "${JalaliCalendar.monthName(month)} $year در برابر ${prevDate.formatMonthYear()}",
-                color = JibColors.TextSecondary,
-                fontSize = 11.sp
-            )
-            MomRow(
-                label = "برداشت",
-                current = totalExpense,
-                previous = prevExpense,
-                goodWhenHigher = false
-            )
-            MomRow(
-                label = "واریز",
-                current = totalIncome,
-                previous = prevIncome,
-                goodWhenHigher = true
-            )
-        }
-    }
-
-    Spacer(Modifier.height(16.dp))
-
-    // ---------- تراز دخل‌وخرج و نرخ پس‌انداز ----------
-    val netBalance = totalIncome - totalExpense
-    val savingsRate = if (totalIncome > 0L) (netBalance.toDouble() / totalIncome.toDouble() * 100.0) else null
-    SectionTitle("تراز دخل‌وخرج")
-    Spacer(Modifier.height(8.dp))
-    JibCard(modifier = Modifier.fillMaxWidth(), color = JibColors.Surface) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BalanceRow("درآمد کل ماه", Persian.moneyT(totalIncome), JibColors.Income)
-            BalanceRow("هزینه کل ماه", Persian.moneyT(totalExpense), JibColors.Expense)
-            Box(Modifier.fillMaxWidth().height(1.dp).background(JibColors.Hairline))
-            BalanceRow(
-                label = if (netBalance >= 0) "تراز (سود)" else "تراز (کسری)",
-                value = (if (netBalance >= 0) "+" else "−") + Persian.moneyT(kotlin.math.abs(netBalance)),
-                color = if (netBalance >= 0) JibColors.Income else JibColors.Expense,
-                bold = true
-            )
-            BalanceRow(
-                label = "نرخ پس‌انداز",
-                value = if (savingsRate == null) "—" else {
-                    val rounded = kotlin.math.round(savingsRate * 10) / 10
-                    "$rounded٪"
-                },
-                color = if (savingsRate != null && savingsRate >= 0) JibColors.AccentSoft else JibColors.Warning,
-                bold = true
-            )
-        }
-    }
-
-    Spacer(Modifier.height(16.dp))
-
-    // ---------- کارت‌های رکورد ----------
-    SectionTitle("رکوردها")
-    Spacer(Modifier.height(8.dp))
-    StatsGrid(
-        listOf(
-            monthlyCountCard(dailyCount, days),
-            monthlyExtremeCard("بیشترین خرج", dailyExpense, days, month, JibColors.Expense),
-            monthlyExtremeCard("بیشترین واریزی", dailyIncome, days, month, JibColors.Income),
-            StatCardData(
-                title = "میانگین خرج روزانه",
-                value = if (totalExpense == 0L) "—" else Persian.moneyT(totalExpense / days.coerceAtLeast(1)),
-                subtitle = "در $days روز ماه",
-                accent = JibColors.Warning
-            )
-        )
-    )
-
-    Spacer(Modifier.height(10.dp))
-    Text(
-        text = "جمع ماه: خرج ${Persian.moneyT(totalExpense)} • واریز ${Persian.moneyT(totalIncome)} • $totalCount تراکنش",
-        color = JibColors.TextSecondary,
-        fontSize = 11.sp,
-        lineHeight = 18.sp
-    )
-}
 
 @Composable
 private fun MomRow(
@@ -637,141 +792,6 @@ private fun monthlyExtremeCard(
     )
 }
 
-// ---------------------------------------------------------------- سالانه
-
-@Composable
-private fun YearlyAnalytics(
-    transactions: List<TransactionEntity>,
-    categories: List<CategoryEntity>,
-    year: Int
-) {
-    val prefix = year.toString().padStart(4, '0') + "-"
-    val yearTx = remember(transactions, year) {
-        transactions.filter { it.dateJalali.startsWith(prefix) }
-    }
-
-    val monthlyExpense = remember(yearTx) {
-        val arr = LongArray(12)
-        yearTx.filter { it.type == TxType.EXPENSE }.forEach { tx ->
-            val m = JalaliDate.fromIso(tx.dateJalali)?.month ?: return@forEach
-            if (m in 1..12) arr[m - 1] += tx.amount
-        }
-        arr
-    }
-    val monthlyIncome = remember(yearTx) {
-        val arr = LongArray(12)
-        yearTx.filter { it.type == TxType.INCOME }.forEach { tx ->
-            val m = JalaliDate.fromIso(tx.dateJalali)?.month ?: return@forEach
-            if (m in 1..12) arr[m - 1] += tx.amount
-        }
-        arr
-    }
-    val monthlyCount = remember(yearTx) {
-        val arr = IntArray(12)
-        yearTx.forEach { tx ->
-            val m = JalaliDate.fromIso(tx.dateJalali)?.month ?: return@forEach
-            if (m in 1..12) arr[m - 1] += 1
-        }
-        arr
-    }
-
-    val totalExpense = monthlyExpense.sum()
-    val totalIncome = monthlyIncome.sum()
-    val totalCount = monthlyCount.sum()
-
-    // دسته‌های سال (برای دونات سالانه)
-    val slices = remember(yearTx, categories) {
-        val catMap = categories.associateBy { it.id }
-        val grouped = yearTx.filter { it.type == TxType.EXPENSE }.groupBy { it.categoryId ?: 0L }
-        val total = grouped.values.sumOf { list -> list.sumOf { it.amount } }.coerceAtLeast(1L)
-        grouped.entries
-            .map { (catId, list) ->
-                val cat = catMap[catId]
-                val amount = list.sumOf { it.amount }
-                Triple(cat?.name ?: "بدون دسته", cat?.icon ?: "envelope_simple", amount) to (amount.toFloat() / total)
-            }
-            .sortedByDescending { it.first.third }
-            .mapIndexed { index, (info, fraction) ->
-                CategorySlice(
-                    label = info.first,
-                    icon = info.second,
-                    total = info.third,
-                    fraction = fraction,
-                    color = JibColors.ChartPalette[index % JibColors.ChartPalette.size]
-                )
-            }
-    }
-
-    var selectedMonth by remember(year) { mutableStateOf<Int?>(null) }
-
-    // ---------- نمودار ستونی گروهی ۱۲ ماه ----------
-    JibCard(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "درآمد و خرج 12 ماه سال $year",
-                    color = JibColors.TextPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-                LegendDot(color = JibColors.Income, label = "درآمد")
-                Spacer(Modifier.width(10.dp))
-                LegendDot(color = JibColors.Expense, label = "خرج")
-            }
-            Spacer(Modifier.height(8.dp))
-            if (totalExpense == 0L && totalIncome == 0L) {
-                EmptyText("در این سال هنوز تراکنشی ثبت نشده.")
-            } else {
-                YearlyGroupedBarChart(
-                    income = monthlyIncome.toList(),
-                    expense = monthlyExpense.toList(),
-                    count = monthlyCount.toList(),
-                    selectedIndex = selectedMonth,
-                    onSelect = { selectedMonth = it }
-                )
-            }
-        }
-    }
-
-    Spacer(Modifier.height(14.dp))
-
-    SectionTitle("سهم دسته‌ها از خرج سال")
-    Spacer(Modifier.height(8.dp))
-    JibCard(modifier = Modifier.fillMaxWidth()) {
-        if (slices.isEmpty() || totalExpense == 0L) {
-            EmptyText("برای نمایش نمودار دسته‌ها، اول در این سال هزینه‌ای ثبت کن.")
-        } else {
-            CategoryDonutChart(slices = slices, total = totalExpense)
-        }
-    }
-
-    Spacer(Modifier.height(16.dp))
-
-    SectionTitle("رکوردها")
-    Spacer(Modifier.height(8.dp))
-    StatsGrid(
-        listOf(
-            yearlyCountCard(monthlyCount),
-            yearlyExtremeCard("بیشترین خرج", monthlyExpense, JibColors.Expense),
-            yearlyExtremeCard("بیشترین واریزی", monthlyIncome, JibColors.Income),
-            StatCardData(
-                title = "میانگین خرج ماهانه",
-                value = if (totalExpense == 0L) "—" else Persian.moneyT(totalExpense / 12),
-                subtitle = "در 12 ماه سال",
-                accent = JibColors.Warning
-            )
-        )
-    )
-
-    Spacer(Modifier.height(10.dp))
-    Text(
-        text = "جمع سال: خرج ${Persian.moneyT(totalExpense)} • درآمد ${Persian.moneyT(totalIncome)} • $totalCount تراکنش",
-        color = JibColors.TextSecondary,
-        fontSize = 11.sp,
-        lineHeight = 18.sp
-    )
-}
 
 private fun yearlyCountCard(counts: IntArray): StatCardData {
     val maxCount = counts.maxOrNull() ?: 0
@@ -800,6 +820,7 @@ private fun yearlyExtremeCard(title: String, values: LongArray, accent: Color): 
         accent = accent
     )
 }
+
 
 // ---------------------------------------------------------------- کامپوننت‌های نمودار
 

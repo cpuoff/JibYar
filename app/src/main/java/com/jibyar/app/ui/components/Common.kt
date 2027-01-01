@@ -161,7 +161,8 @@ fun PillButton(
     enabled: Boolean = true,
     height: Dp = 50.dp,
     fontSize: Int = 15,
-    bold: Boolean = true
+    bold: Boolean = true,
+    iconRes: Int? = null
 ) {
     Box(
         modifier = modifier
@@ -172,14 +173,35 @@ fun PillButton(
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = text,
-            color = if (enabled) contentColor else contentColor.copy(alpha = 0.5f),
-            fontSize = fontSize.sp,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        val shownColor = if (enabled) contentColor else contentColor.copy(alpha = 0.5f)
+        if (iconRes != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(id = iconRes),
+                    contentDescription = null,
+                    tint = shownColor,
+                    modifier = Modifier.size((fontSize + 3).dp)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = text,
+                    color = shownColor,
+                    fontSize = fontSize.sp,
+                    fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else {
+            Text(
+                text = text,
+                color = shownColor,
+                fontSize = fontSize.sp,
+                fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -769,7 +791,18 @@ fun TransactionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bankLogo = if (tx.source == "sms") BankLogos.detect(tx.title, tx.blockName) else null
+    // تشخیص لوگو فقط یک‌بار برای هر ردیف (و با کش داخلی BankLogos) محاسبه می‌شود
+    val bankLogo = remember(tx.source, tx.title, tx.blockName) {
+        if (tx.source == "sms") BankLogos.detect(tx.title, tx.blockName) else null
+    }
+    val dateText = remember(tx.dateJalali, tx.needsCategorization, category?.name) {
+        buildString {
+            val d = JalaliDate.fromIso(tx.dateJalali)
+            append(d?.formatDayMonth() ?: tx.dateJalali)
+            if (tx.needsCategorization) append(" • دسته‌بندی نشده")
+            else if (category != null) append(" • ${category.name}")
+        }
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -812,12 +845,7 @@ fun TransactionRow(
                     Spacer(Modifier.width(4.dp))
                 }
                 Text(
-                    text = buildString {
-                        val d = JalaliDate.fromIso(tx.dateJalali)
-                        append(d?.formatDayMonth() ?: tx.dateJalali)
-                        if (tx.needsCategorization) append(" • دسته‌بندی نشده")
-                        else if (category != null) append(" • ${category.name}")
-                    },
+                    text = dateText,
                     color = if (tx.needsCategorization) JibColors.AccentSoft else JibColors.TextSecondary,
                     fontSize = 12.sp,
                     maxLines = 1,

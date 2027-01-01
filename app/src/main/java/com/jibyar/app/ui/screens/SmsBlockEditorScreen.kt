@@ -68,6 +68,7 @@ import com.jibyar.app.sms.TokenRole
 import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.BadgeChip
 import com.jibyar.app.ui.components.BankLogoBadge
+import com.jibyar.app.ui.components.BankLogoPickerDialog
 import com.jibyar.app.ui.components.ConfirmDialog
 import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibHeader
@@ -219,7 +220,9 @@ fun SmsBlockEditorScreen(
         manualBalanceUpdatedAt = manualBalanceUpdatedAt
     )
     val balanceState = BalanceLogic.resolve(balanceTempBlock, transactions)
-    val resolvedBlockLogo = BankLogos.resolveForBlock(bankLogoKey, name, senders)
+    val resolvedBlockLogo = remember(bankLogoKey, name, senders) {
+        BankLogos.resolveForBlock(bankLogoKey, name, senders)
+    }
 
     fun addSender(raw: String) {
         val clean = raw.trim()
@@ -796,72 +799,15 @@ fun SmsBlockEditorScreen(
     }
 
     if (showLogoPicker) {
-        Dialog(onDismissRequest = { showLogoPicker = false }) {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = JibColors.SurfaceHi,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        "لوگوی بانک یا سرویس",
-                        color = JibColors.TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "پیش‌فرض خودکار از روی نام بلوک و فرستنده تشخیص داده می‌شود؛ می‌توانی دستی هم انتخاب کنی.",
-                        color = JibColors.TextSecondary,
-                        fontSize = 11.sp,
-                        lineHeight = 17.sp
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        LogoPickRow(
-                            logo = resolvedBlockLogo,
-                            title = "تشخیص خودکار",
-                            subtitle = resolvedBlockLogo?.nameFa ?: "بدون لوگو",
-                            selected = bankLogoKey == null,
-                            onClick = {
-                                bankLogoKey = null
-                                showLogoPicker = false
-                            }
-                        )
-                        BankLogos.all.forEach { logo ->
-                            LogoPickRow(
-                                logo = logo,
-                                title = logo.nameFa,
-                                subtitle = logo.kind.label,
-                                selected = bankLogoKey?.equals(logo.key, ignoreCase = true) == true,
-                                onClick = {
-                                    bankLogoKey = logo.key
-                                    showLogoPicker = false
-                                }
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    PillButton(
-                        text = "بستن",
-                        onClick = { showLogoPicker = false },
-                        modifier = Modifier.fillMaxWidth(),
-                        background = JibColors.Surface,
-                        contentColor = JibColors.TextPrimary,
-                        borderColor = JibColors.Ring,
-                        height = 44.dp,
-                        fontSize = 13,
-                        bold = false
-                    )
-                }
-            }
-        }
+        BankLogoPickerDialog(
+            selectedKey = bankLogoKey,
+            autoLogo = resolvedBlockLogo,
+            onSelect = { key ->
+                bankLogoKey = key
+                showLogoPicker = false
+            },
+            onDismiss = { showLogoPicker = false }
+        )
     }
 
     if (showDeleteConfirm && existing != null) {
@@ -898,69 +844,6 @@ fun SmsBlockEditorScreen(
                 showBalanceDialog = false
             }
         )
-    }
-}
-
-/** ردیف انتخاب لوگو در دیالوگ انتخاب دستی لوگوی بانک */
-@Composable
-private fun LogoPickRow(
-    logo: BankLogo?,
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (selected) JibColors.Hero else JibColors.Surface)
-            .border(
-                1.dp,
-                if (selected) JibColors.HeroBorder else JibColors.Ring,
-                RoundedCornerShape(12.dp)
-            )
-            .clickable(onClick = onClick)
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (logo != null) {
-            BankLogoBadge(logo = logo, size = 34.dp)
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(JibColors.SurfaceHi),
-                contentAlignment = Alignment.Center
-            ) {
-                androidx.compose.material3.Icon(
-                    painter = androidx.compose.ui.res.painterResource(id = com.jibyar.app.R.drawable.ic_ph_magic_wand),
-                    contentDescription = null,
-                    tint = JibColors.TextSecondary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = if (selected) JibColors.HeroText else JibColors.TextPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1
-            )
-            Text(
-                text = subtitle,
-                color = if (selected) JibColors.HeroTextDim else JibColors.TextSecondary,
-                fontSize = 10.sp,
-                maxLines = 1
-            )
-        }
-        if (selected) {
-            Text("✓", color = JibColors.Income, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
     }
 }
 

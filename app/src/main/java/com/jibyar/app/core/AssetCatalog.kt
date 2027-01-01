@@ -27,7 +27,7 @@ data class MarketItem(
     val color: Color
 )
 
-/** کاتالوگ ۱۶ آیتم دارایی: ۷ ارز، طلا و ۵ سکه، ۲ کریپتو */
+/** کاتالوگ ۱۵ آیتم دارایی: ۷ ارز، طلای ۱۸ عیار و ۵ سکه، ۲ کریپتو (نسخه‌ی 1.6.1: «انس طلا» حذف شد) */
 object MarketCatalog {
 
     val items: List<MarketItem> = listOf(
@@ -41,7 +41,6 @@ object MarketCatalog {
         MarketItem("CNY", "یوان چین", "CNY", AssetCategory.CURRENCY, RawUnit.RIAL, "یوان", Color(0xFFE09A6F)),
         // ---------- طلا ----------
         MarketItem("Gold18", "طلای ۱۸ عیار", "18K", AssetCategory.GOLD_COIN, RawUnit.RIAL, "گرم", Color(0xFFD9B26F)),
-        MarketItem("XAUUSD", "انس طلا", "XAU", AssetCategory.GOLD_COIN, RawUnit.USD, "انس", Color(0xFFE6D27A)),
         // ---------- سکه‌ها ----------
         MarketItem("IMCOIN", "سکه امامی", "امامی", AssetCategory.GOLD_COIN, RawUnit.RIAL, "سکه", Color(0xFFD9B26F)),
         MarketItem("BACOIN", "سکه بهار آزادی", "بهار", AssetCategory.GOLD_COIN, RawUnit.RIAL, "سکه", Color(0xFFE6D27A)),
@@ -56,6 +55,9 @@ object MarketCatalog {
     private val byCode: Map<String, MarketItem> = items.associateBy { it.code.uppercase() }
 
     fun find(code: String?): MarketItem? = code?.let { byCode[it.uppercase()] }
+
+    /** آیا این کد در کاتالوگ فعلی پشتیبانی می‌شود؟ (کدهای حذف‌شده مثل XAUUSD امن نادیده گرفته می‌شوند) */
+    fun isSupported(code: String?): Boolean = find(code) != null
 
     fun nameOf(code: String): String = find(code)?.nameFa ?: code
 

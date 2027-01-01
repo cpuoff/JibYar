@@ -79,10 +79,22 @@ fun HomeScreen(
 
     val today = remember { JalaliDate.today() }
     val ym = today.monthKey()
-    val monthTx = transactions.filter { it.dateJalali.startsWith(ym) }
-    val income = monthTx.filter { it.type == TxType.INCOME }.sumOf { it.amount }
-    val expense = monthTx.filter { it.type == TxType.EXPENSE }.sumOf { it.amount }
-    val pending = transactions.filter { it.needsCategorization }
+    val monthStats = remember(transactions, ym) {
+        var income = 0L
+        var expense = 0L
+        for (tx in transactions) {
+            if (tx.dateJalali.startsWith(ym)) {
+                when (tx.type) {
+                    TxType.INCOME -> income += tx.amount
+                    TxType.EXPENSE -> expense += tx.amount
+                }
+            }
+        }
+        income to expense
+    }
+    val income = monthStats.first
+    val expense = monthStats.second
+    val pending = remember(transactions) { transactions.filter { it.needsCategorization } }
     val totalAccountBalance = remember(blocks, transactions) { BalanceLogic.totalBalance(blocks, transactions) }
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
 

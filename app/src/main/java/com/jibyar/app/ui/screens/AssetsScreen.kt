@@ -38,6 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jibyar.app.R
+import com.jibyar.app.core.AmountFormatting
 import com.jibyar.app.core.AssetCategory
 import com.jibyar.app.core.AssetMath
 import com.jibyar.app.core.JalaliDate
@@ -50,6 +52,7 @@ import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.BadgeChip
 import com.jibyar.app.ui.components.ConfirmDialog
 import com.jibyar.app.ui.components.EmptyText
+import com.jibyar.app.ui.components.GroupedNumberVisualTransformation
 import com.jibyar.app.ui.components.HeroCard
 import com.jibyar.app.ui.components.JibCard
 import com.jibyar.app.ui.components.JibChip
@@ -82,10 +85,12 @@ fun AssetsScreen(vm: MainViewModel, onBack: () -> Unit) {
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
 
-    val totalValue = remember(assets, rateMap) { AssetMath.totalValue(assets, rateMap) }
-    val hasAnyCost = remember(assets) { AssetMath.hasAnyCost(assets) }
-    val totalCost = remember(assets, rateMap) { AssetMath.totalCost(assets, rateMap) }
-    val totalProfit = remember(assets, rateMap) { AssetMath.totalProfit(assets, rateMap) }
+    // ردیف‌های کدهای حذف‌شده از کاتالوگ (مثل XAUUSD قدیمی) بدون کرش و بدون حذف داده نادیده گرفته می‌شوند
+    val supportedAssets = remember(assets) { assets.filter { MarketCatalog.find(it.code) != null } }
+    val totalValue = remember(supportedAssets, rateMap) { AssetMath.totalValue(supportedAssets, rateMap) }
+    val hasAnyCost = remember(supportedAssets) { AssetMath.hasAnyCost(supportedAssets) }
+    val totalCost = remember(supportedAssets, rateMap) { AssetMath.totalCost(supportedAssets, rateMap) }
+    val totalProfit = remember(supportedAssets, rateMap) { AssetMath.totalProfit(supportedAssets, rateMap) }
     val lastUpdated = remember(rateMap) { AssetMath.lastUpdatedAt(rateMap) }
 
     val selectedCategory: AssetCategory? = when (tab) {
@@ -94,7 +99,7 @@ fun AssetsScreen(vm: MainViewModel, onBack: () -> Unit) {
         3 -> AssetCategory.CRYPTO
         else -> null
     }
-    val shownAssets = assets.filter { a ->
+    val shownAssets = supportedAssets.filter { a ->
         selectedCategory == null || MarketCatalog.find(a.code)?.category == selectedCategory
     }
     val catalogItems = MarketCatalog.inCategory(selectedCategory)
@@ -180,6 +185,7 @@ fun AssetsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     PillButton(
                         text = if (refreshing) "در حال به‌روزرسانی…" else "به‌روزرسانی لحظه‌ای",
+                        iconRes = R.drawable.ic_ph_update,
                         onClick = {
                             if (refreshing) return@PillButton
                             refreshing = true
@@ -194,7 +200,7 @@ fun AssetsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         background = JibColors.Accent,
                         height = 36.dp,
                         fontSize = 11,
-                        modifier = Modifier.width(132.dp)
+                        modifier = Modifier.width(152.dp)
                     )
                 }
             }
@@ -384,7 +390,7 @@ private fun AssetHoldingRow(
                             fontWeight = FontWeight.Bold
                         )
                     } else {
-                        Text("نرخ نامشخص", color = JibColors.Warning, fontSize = 11.sp)
+                        Text("نرخ خرید نامشخص", color = JibColors.Warning, fontSize = 11.sp)
                     }
                     if (price != null) {
                         Spacer(Modifier.height(2.dp))
@@ -485,7 +491,7 @@ private fun CatalogRateRow(item: MarketItem, rate: CachedRateEntity?, onClick: (
                 }
             }
             Text(
-                text = item.code + " • " + item.unitFa + " • " + item.category.label,
+                text = item.unitFa + " • " + item.category.label,
                 color = JibColors.TextSecondary,
                 fontSize = 10.sp,
                 maxLines = 1
@@ -586,20 +592,39 @@ private fun AssetEditDialog(
                 }
 
                 Spacer(Modifier.height(12.dp))
+                Text("مقدار", color = JibColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(4.dp))
                 JibTextField(
                     value = quantityText,
-                    onValueChange = { quantityText = it; error = null },
+                    onValueChange = { quantityText = AmountFormatting.sanitizeNumericInput(it, allowDecimal = true); error = null },
                     placeholder = "مقدار — مثلاً 0.05 ${selectedItem?.unitFa ?: ""}",
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
+                    ),
+                    visualTransformation = GroupedNumberVisualTransformation(allowDecimal = true),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
+                Text(
+                    "میانگین قیمت خرید هر واحد (تومان)",
+                    color = JibColors.TextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(Modifier.height(4.dp))
                 JibTextField(
                     value = buyPriceText,
-                    onValueChange = { buyPriceText = it; error = null },
+                    onValueChange = { buyPriceText = AmountFormatting.sanitizeNumericInput(it, allowDecimal = false); error = null },
                     placeholder = "قیمت خرید هر واحد به تومان (اختیاری)",
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                    ),
+                    visualTransformation = GroupedNumberVisualTransformation(allowDecimal = false),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
+                Text("یادداشت (اختیاری)", color = JibColors.TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(4.dp))
                 JibTextField(
                     value = note,
                     onValueChange = { note = it },
@@ -687,8 +712,12 @@ private fun ManualRateDialog(
                 Spacer(Modifier.height(8.dp))
                 JibTextField(
                     value = priceText,
-                    onValueChange = { priceText = it; error = null },
+                    onValueChange = { priceText = AmountFormatting.sanitizeNumericInput(it, allowDecimal = false); error = null },
                     placeholder = "مثلاً 301106",
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
+                    ),
+                    visualTransformation = GroupedNumberVisualTransformation(allowDecimal = false),
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (existing != null && existing.priceToman > 0L && !existing.isManual) {

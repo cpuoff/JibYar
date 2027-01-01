@@ -118,7 +118,9 @@ data class InstallmentEntity(
     val createdAt: Long = System.currentTimeMillis(),
     // قسط یا قبض (نسخه‌ی 1.5.0)؛ ردیف‌های قدیمی در مهاجرت 5→6 دسته‌بندی می‌شوند
     @ColumnInfo(defaultValue = "installment")
-    val kind: String = InstallmentKind.INSTALLMENT
+    val kind: String = InstallmentKind.INSTALLMENT,
+    // لوگوی انتخابی قسط/قبض (نسخه‌ی 1.6.1)؛ null یعنی تشخیص خودکار از روی عنوان
+    val logo: String? = null
 )
 
 /**
