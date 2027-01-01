@@ -190,15 +190,22 @@ object MarketRateParser {
     /**
      * ادغام نرخ‌های تازه با کش قبلی: ردیف‌های «نرخ دستی» کاربر دست‌نخورده می‌مانند
      * و بقیه با نرخ لحظه‌ای تازه جایگزین می‌شوند.
+     *
+     * از نسخه‌ی 1.7.0 روی صفحه‌ی دارایی‌ها نرخ دستی وجود ندارد؛ با [keepManual] = false
+     * (که به‌روزرسانی لحظه‌ای از آن استفاده می‌کند) ردیف‌های دستی قدیمی هم با نرخ تازه
+     * جایگزین می‌شوند، ولی در قطعی اینترنت همان کش قبلی بدون تغییر می‌ماند.
      */
     fun mergeRates(
         existing: List<CachedRateEntity>,
-        fetched: List<CachedRateEntity>
+        fetched: List<CachedRateEntity>,
+        keepManual: Boolean = true
     ): List<CachedRateEntity> {
         val supported = MarketCatalog.items.map { it.code.uppercase() }.toSet()
-        val manualCodes = existing.filter { it.isManual }.map { it.code.uppercase() }.toSet()
+        val manualCodes = if (keepManual) {
+            existing.filter { it.isManual }.map { it.code.uppercase() }.toSet()
+        } else emptySet()
         // کدهای حذف‌شده از کاتالوگ (مثل XAUUSD قدیمی) نگه داشته نمی‌شوند؛ بدون حذف داده‌ی کاربر، فقط از نرخ‌ها کنار می‌روند
-        val kept = existing.filter { it.isManual && it.code.uppercase() in supported }
+        val kept = existing.filter { keepManual && it.isManual && it.code.uppercase() in supported }
         val fresh = fetched.filter { it.code.uppercase() !in manualCodes && it.code.uppercase() in supported }
         return (kept + fresh).sortedBy { it.code }
     }

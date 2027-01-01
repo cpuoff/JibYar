@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layoutDirection="rtl"
+    android:orientation="vertical"
+    android:background="@drawable/widget_bg_dark"
+    android:padding="14dp"
+    android:gravity="right">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layoutDirection="rtl"
+        android:gravity="right|center_vertical">
+    <TextView
+        android:id="@+id/tv_title"
+        android:layout_height="wrap_content"
+        android:text="ارزش سبد دارایی"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:textColor="#F4EEF0"
+        android:gravity="right"
+        android:layout_width="0dp" android:layout_weight="1"/>
+        <TextView
+            android:id="@+id/btn_refresh"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="به‌روزرسانی"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF"
+            android:background="@drawable/widget_btn_bg"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="5dp"
+            android:paddingBottom="5dp" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/tv_total"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="0 تومان"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:textColor="#F4EEF0" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layoutDirection="rtl"
+        android:layout_marginTop="6dp">
+    <TextView
+        android:id="@+id/tv_usd"
+        android:layout_height="wrap_content"
+        android:text="دلار: —"
+        android:textSize="11sp"
+        android:textStyle="normal"
+        android:textColor="#A99EA3"
+        android:gravity="right"
+        android:layout_width="0dp" android:layout_weight="1"/>
+    <TextView
+        android:id="@+id/tv_gold"
+        android:layout_height="wrap_content"
+        android:text="طلای 18 عیار: —"
+        android:textSize="11sp"
+        android:textStyle="normal"
+        android:textColor="#A99EA3"
+        android:gravity="right"
+        android:layout_width="0dp" android:layout_weight="1"/>
+    </LinearLayout>
+    <TextView
+        android:id="@+id/tv_updated"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="آخرین نرخ‌ها"
+        android:textSize="9sp"
+        android:textColor="#A99EA3" />
+</LinearLayout>

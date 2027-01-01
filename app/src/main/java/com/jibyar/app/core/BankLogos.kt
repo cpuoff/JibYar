@@ -173,18 +173,6 @@ object BankLogos {
         BankLogo(
             "azkivam", "ازکی‌وام", "Azkivam", BankLogoKind.PAYMENT, R.drawable.ic_bank_azkivam,
             listOf("ازکی وام", "ازکی‌وام", "ازکیوام", "azkivam", "azki vam")
-        ),
-        BankLogo(
-            "zibal", "زیبال", "Zibal", BankLogoKind.PAYMENT, R.drawable.ic_bank_zibal,
-            listOf("زیبال", "zibal")
-        ),
-        BankLogo(
-            "zarrinpal", "زرین‌پال", "ZarrinPal", BankLogoKind.PAYMENT, R.drawable.ic_bank_zarrinpal,
-            listOf("زرین پال", "زرین‌پال", "زرینپال", "zarrinpal", "zarinpal", "zarrin pal", "zarin pal")
-        ),
-        BankLogo(
-            "ap", "آپ", "Ap", BankLogoKind.PAYMENT, R.drawable.ic_bank_ap,
-            listOf("آپ", "اپ", "ap", "ap pay")
         )
     )
 
@@ -299,5 +287,18 @@ object BankLogos {
             findInText(sender)?.let { return it }
         }
         return null
+    }
+
+    /**
+     * فهرست لوگوهای دیالوگ انتخاب دستی (نسخه‌ی 1.7.0).
+     *
+     * اگر ردیف «تشخیص خودکار» همین حالا لوگوی [autoLogo] را نشان می‌دهد، همان لوگو از فهرست
+     * پایین حذف می‌شود تا دوبار پشت سر هم دیده نشود. این فیلتر پویاست: با عوض شدن تشخیص
+     * خودکار یا انتخاب دستی، دوباره از روی همان [autoLogo] حساب می‌شود و هیچ لوگویی دائماً
+     * از کاتالوگ حذف نمی‌شود.
+     */
+    fun pickerList(autoLogo: BankLogo?): List<BankLogo> {
+        val autoKey = autoLogo?.key ?: return all
+        return all.filter { it.key != autoKey }
     }
 }

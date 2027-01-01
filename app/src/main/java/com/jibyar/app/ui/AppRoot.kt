@@ -89,12 +89,26 @@ import com.jibyar.app.ui.theme.ThemeMode
 fun AppRoot(
     initialTxId: Long = -1L,
     onInitialTxHandled: () -> Unit = {},
+    initialRoute: String? = null,
+    onInitialRouteHandled: () -> Unit = {},
     themeMode: ThemeMode = ThemeMode.DARK,
     onToggleTheme: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val vm: MainViewModel = viewModel()
     val navController = rememberNavController()
+    // میان‌بر ویجت‌های صفحه‌ی خانه (نسخه‌ی 1.7.0): باز کردن مسیر خواسته‌شده مثل add / assets / debts / reports
+    LaunchedEffect(initialRoute) {
+        val route = initialRoute
+        if (!route.isNullOrBlank()) {
+            try {
+                navController.navigate(route) { launchSingleTop = true }
+            } catch (e: Exception) {
+                // مسیر نامعتبر؛ در خانه می‌مانیم
+            }
+            onInitialRouteHandled()
+        }
+    }
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
     val baseRoute = currentRoute?.substringBefore("?") ?: "home"

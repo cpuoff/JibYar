@@ -88,7 +88,9 @@ fun BankLogoPickerDialog(
                             onClick = { onSelect(null) }
                         )
                     }
-                    items(items = BankLogos.all, key = { it.key }) { logo ->
+                    // اگر «تشخیص خودکار» همین حالا این لوگو را نشان می‌دهد، همان لوگو از پایین
+                    // لیست فیلتر می‌شود تا دوبار پشت سر هم دیده نشود (فیلتر پویا، بدون حذف دائمی).
+                    items(items = BankLogos.pickerList(autoLogo), key = { it.key }) { logo ->
                         LogoPickRow(
                             logo = logo,
                             title = logo.nameFa,

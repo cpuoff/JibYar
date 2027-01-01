@@ -80,7 +80,6 @@ fun AssetsScreen(vm: MainViewModel, onBack: () -> Unit) {
     var showAdd by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<AssetEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<AssetEntity?>(null) }
-    var rateTargetCode by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var messageIsError by remember { mutableStateOf(false) }
@@ -176,7 +175,7 @@ fun AssetsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Text(
                         text = if (lastUpdated != null)
                             "آخرین به‌روزرسانی: ${JalaliDate.fromMillis(lastUpdated).formatLong()} • ${Persian.timeOfDay(lastUpdated)}"
-                        else "هنوز نرخی ثبت نشده؛ «به‌روزرسانی لحظه‌ای» را بزن",
+                        else "هنوز نرخی ثبت نشده؛ «به‌روزرسانی» را بزن",
                         color = JibColors.HeroTextDim,
                         fontSize = 10.sp,
                         lineHeight = 16.sp,
@@ -184,7 +183,7 @@ fun AssetsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     )
                     Spacer(Modifier.width(8.dp))
                     PillButton(
-                        text = if (refreshing) "در حال به‌روزرسانی…" else "به‌روزرسانی لحظه‌ای",
+                        text = if (refreshing) "در حال به‌روزرسانی…" else "به‌روزرسانی",
                         iconRes = R.drawable.ic_ph_update,
                         onClick = {
                             if (refreshing) return@PillButton
@@ -200,7 +199,7 @@ fun AssetsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         background = JibColors.Accent,
                         height = 36.dp,
                         fontSize = 11,
-                        modifier = Modifier.width(152.dp)
+                        modifier = Modifier.width(118.dp)
                     )
                 }
             }
@@ -249,8 +248,7 @@ fun AssetsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         asset = asset,
                         rate = rateMap[asset.code.uppercase()],
                         rateMap = rateMap,
-                        onClick = { editTarget = asset },
-                        onSetRate = { rateTargetCode = asset.code }
+                        onClick = { editTarget = asset }
                     )
                 }
             }
@@ -265,8 +263,7 @@ fun AssetsScreen(vm: MainViewModel, onBack: () -> Unit) {
             catalogItems.forEach { item ->
                 CatalogRateRow(
                     item = item,
-                    rate = rateMap[item.code.uppercase()],
-                    onClick = { rateTargetCode = item.code }
+                    rate = rateMap[item.code.uppercase()]
                 )
             }
         }
@@ -311,27 +308,6 @@ fun AssetsScreen(vm: MainViewModel, onBack: () -> Unit) {
         )
     }
 
-    val rateCode = rateTargetCode
-    if (rateCode != null) {
-        val item = MarketCatalog.find(rateCode)
-        if (item != null) {
-            ManualRateDialog(
-                item = item,
-                existing = rateMap[item.code.uppercase()],
-                onDismiss = { rateTargetCode = null },
-                onSave = { priceToman ->
-                    vm.setManualRate(item.code, priceToman)
-                    rateTargetCode = null
-                },
-                onClear = {
-                    vm.clearManualRate(item.code)
-                    rateTargetCode = null
-                }
-            )
-        } else {
-            rateTargetCode = null
-        }
-    }
 }
 
 // ---------------------------------------------------------------- ردیف دارایی
@@ -341,13 +317,13 @@ private fun AssetHoldingRow(
     asset: AssetEntity,
     rate: CachedRateEntity?,
     rateMap: Map<String, CachedRateEntity>,
-    onClick: () -> Unit,
-    onSetRate: () -> Unit
+    onClick: () -> Unit
 ) {
     val item = MarketCatalog.find(asset.code)
     val price = rate?.takeIf { it.priceToman > 0L }?.priceToman
     val value = AssetMath.valueToman(asset, rateMap)
     val profit = AssetMath.profitToman(asset, rateMap)
+    val hasBuyPrice = AssetMath.costToman(asset) != null
     val change = rate?.changePercent
     val changeColor = when {
         change == null -> JibColors.TextSecondary
@@ -383,6 +359,7 @@ private fun AssetHoldingRow(
                 Spacer(Modifier.width(8.dp))
                 Column(horizontalAlignment = Alignment.End) {
                     if (value != null) {
+                        // همیشه ارزش کل روز دارایی (مقدار × نرخ لحظه‌ای) — مستقل از اینکه قیمت خرید ثبت شده یا نه
                         Text(
                             text = Persian.moneyT(value),
                             color = JibColors.TextPrimary,
@@ -390,7 +367,7 @@ private fun AssetHoldingRow(
                             fontWeight = FontWeight.Bold
                         )
                     } else {
-                        Text("نرخ خرید نامشخص", color = JibColors.Warning, fontSize = 11.sp)
+                        Text("نرخ روز نامشخص", color = JibColors.Warning, fontSize = 11.sp)
                     }
                     if (price != null) {
                         Spacer(Modifier.height(2.dp))
@@ -404,59 +381,51 @@ private fun AssetHoldingRow(
                     }
                 }
             }
-            if (profit != null || change != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (change != null) {
-                        val c = changeColor
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(c.copy(alpha = 0.14f))
-                                .padding(horizontal = 7.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = AssetMath.formatChangePercent(change),
-                                color = c,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    if (profit != null) {
-                        Spacer(Modifier.width(8.dp))
-                        val profitColor = if (profit >= 0) JibColors.Income else JibColors.Expense
-                        val sign = if (profit >= 0) "+" else "−"
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (change != null) {
+                    val c = changeColor
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(c.copy(alpha = 0.14f))
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    ) {
                         Text(
-                            text = "سود/زیان: $sign${Persian.moneyT(kotlin.math.abs(profit))}",
-                            color = profitColor,
-                            fontSize = 11.sp,
+                            text = AssetMath.formatChangePercent(change),
+                            color = c,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Spacer(Modifier.weight(1f))
-                    if (rate?.isManual == true) {
-                        BadgeChip(text = "نرخ دستی", color = JibColors.Warning)
-                    } else if (price == null) {
-                        Text(
-                            text = "تنظیم نرخ",
-                            color = JibColors.AccentSoft,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onSetRate)
-                                .padding(horizontal = 4.dp, vertical = 2.dp)
-                        )
-                    }
+                    Spacer(Modifier.width(8.dp))
                 }
+                if (profit != null) {
+                    val profitColor = if (profit >= 0) JibColors.Income else JibColors.Expense
+                    val sign = if (profit >= 0) "+" else "−"
+                    Text(
+                        text = "سود/زیان: $sign${Persian.moneyT(kotlin.math.abs(profit))}",
+                        color = profitColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else if (!hasBuyPrice) {
+                    // بخش سود/زیان وقتی قیمت خرید ثبت نشده، به‌جای عدد گمراه‌کننده پیام روشن می‌دهد
+                    Text(
+                        text = "نرخ خرید نامشخص",
+                        color = JibColors.Warning,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.weight(1f))
             }
         }
     }
 }
 
 @Composable
-private fun CatalogRateRow(item: MarketItem, rate: CachedRateEntity?, onClick: () -> Unit) {
+private fun CatalogRateRow(item: MarketItem, rate: CachedRateEntity?) {
     val change = rate?.changePercent
     val changeColor = when {
         change == null -> JibColors.TextSecondary
@@ -470,26 +439,19 @@ private fun CatalogRateRow(item: MarketItem, rate: CachedRateEntity?, onClick: (
             .clip(RoundedCornerShape(16.dp))
             .background(JibColors.Surface)
             .border(1.dp, JibColors.Hairline, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ItemBadge(item = item, code = item.code, size = 32.dp)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = item.nameFa,
-                    color = JibColors.TextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                if (rate?.isManual == true) {
-                    Spacer(Modifier.width(5.dp))
-                    BadgeChip(text = "دستی", color = JibColors.Warning)
-                }
-            }
+            Text(
+                text = item.nameFa,
+                color = JibColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
             Text(
                 text = item.unitFa + " • " + item.category.label,
                 color = JibColors.TextSecondary,
@@ -507,7 +469,7 @@ private fun CatalogRateRow(item: MarketItem, rate: CachedRateEntity?, onClick: (
                     fontWeight = FontWeight.Bold
                 )
             } else {
-                Text("برای تنظیم نرخ بزن", color = JibColors.Warning, fontSize = 10.sp)
+                Text("نرخی ثبت نشده", color = JibColors.Warning, fontSize = 10.sp)
             }
             if (change != null) {
                 Text(
@@ -667,88 +629,6 @@ private fun AssetEditDialog(
                         updatedAt = existing?.updatedAt ?: System.currentTimeMillis()
                     )
                     vm.saveAsset(entity) { onDismiss() }
-                }
-            ) {
-                Text("ذخیره", color = JibColors.AccentSoft, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("انصراف", color = JibColors.TextSecondary) }
-        }
-    )
-}
-
-// ---------------------------------------------------------------- دیالوگ نرخ دستی
-
-@Composable
-private fun ManualRateDialog(
-    item: MarketItem,
-    existing: CachedRateEntity?,
-    onDismiss: () -> Unit,
-    onSave: (Long) -> Unit,
-    onClear: () -> Unit
-) {
-    var priceText by remember {
-        mutableStateOf(
-            existing?.takeIf { it.isManual }?.priceToman?.takeIf { it > 0L }?.toString() ?: ""
-        )
-    }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = JibColors.SurfaceHi,
-        title = {
-            Text("نرخ دستی ${item.nameFa}", color = JibColors.TextPrimary, fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Column(Modifier.fillMaxWidth()) {
-                Text(
-                    text = "قیمت هر ${item.unitFa} را به تومان وارد کن؛ تا وقتی این نرخ را پاک نکنی، «به‌روزرسانی لحظه‌ای» آن را تغییر نمی‌دهد.",
-                    color = JibColors.TextSecondary,
-                    fontSize = 11.sp,
-                    lineHeight = 17.sp
-                )
-                Spacer(Modifier.height(8.dp))
-                JibTextField(
-                    value = priceText,
-                    onValueChange = { priceText = AmountFormatting.sanitizeNumericInput(it, allowDecimal = false); error = null },
-                    placeholder = "مثلاً 301106",
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number
-                    ),
-                    visualTransformation = GroupedNumberVisualTransformation(allowDecimal = false),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (existing != null && existing.priceToman > 0L && !existing.isManual) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "نرخ لحظه‌ای فعلی: ${Persian.moneyT(existing.priceToman)}",
-                        color = JibColors.TextSecondary,
-                        fontSize = 10.sp
-                    )
-                }
-                if (error != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(error ?: "", color = JibColors.Expense, fontSize = 11.sp)
-                }
-                if (existing?.isManual == true) {
-                    Spacer(Modifier.height(6.dp))
-                    TextButton(onClick = onClear) {
-                        Text("حذف نرخ دستی (بازگشت به نرخ لحظه‌ای)", color = JibColors.Warning, fontSize = 11.sp)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val value = Persian.parseLong(priceText)
-                    if (value == null || value <= 0L) {
-                        error = "نرخ باید یک عدد مثبت به تومان باشد."
-                        return@TextButton
-                    }
-                    onSave(value)
                 }
             ) {
                 Text("ذخیره", color = JibColors.AccentSoft, fontWeight = FontWeight.Bold)

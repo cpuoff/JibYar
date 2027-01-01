@@ -1,4 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">JibYar</string>
+    <string name="widget_balance_label">مانده‌ی حساب JibYar</string>
+    <string name="widget_balance_desc">مانده‌ی کل حساب‌ها، درآمد و خرج این ماه</string>
+    <string name="widget_reminders_label">یادآوری‌های JibYar</string>
+    <string name="widget_reminders_desc">یادآوری قسط‌ها، قبض‌ها، چک‌ها و یادداشت‌های مالی</string>
+    <string name="widget_chart_label">نمودار خرج و واریز JibYar</string>
+    <string name="widget_chart_desc">نمودار میله‌ای سبز و صورتی خرج و واریز ماه جاری</string>
+    <string name="widget_assets_label">دارایی‌های JibYar</string>
+    <string name="widget_assets_desc">ارزش سبد دارایی، قیمت دلار و طلای ۱۸ عیار</string>
+    <string name="widget_debts_label">طلب و بدهی JibYar</string>
+    <string name="widget_debts_desc">جمع طلب، جمع بدهی و تراز خالص</string>
+    <string name="widget_recent_label">آخرین تراکنش‌های JibYar</string>
+    <string name="widget_recent_desc">چند تراکنش آخر با دسته، مبلغ و تاریخ شمسی</string>
+    <string name="widget_records_label">رکوردهای JibYar</string>
+    <string name="widget_records_desc">بیشترین خرج روز و ماه، بیشترین واریز و پرخرج‌ترین دسته</string>
+    <string name="widget_cashflow_label">تراز دخل و خرج JibYar</string>
+    <string name="widget_cashflow_desc">درآمد، خرج، تراز خالص و نرخ پس‌انداز ماه جاری</string>
 </resources>

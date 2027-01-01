@@ -38,6 +38,7 @@ import com.jibyar.app.sms.SmsProcessor
 import com.jibyar.app.sms.SmsScanResult
 import com.jibyar.app.work.BudgetNotifier
 import com.jibyar.app.work.ReminderScheduler
+import com.jibyar.app.widgets.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -107,6 +108,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 tx.id
             }
             BudgetNotifier.check(app)
+            WidgetUpdater.refreshAll(app)
             withContext(Dispatchers.Main) { onDone(id) }
         }
     }
@@ -115,6 +117,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             dao.updateTransaction(tx)
             BudgetNotifier.check(app)
+            WidgetUpdater.refreshAll(app)
         }
     }
 
@@ -123,23 +126,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             // پاک‌کردن عکس رسید یتیم‌شده (در صورت وجود)
             tx.receiptPath?.let { ReceiptStore.delete(app, it) }
             dao.deleteTransaction(tx)
+            WidgetUpdater.refreshAll(app)
         }
     }
 
     /** حذف نرم: تراکنش به بخش «حذف‌شده» می‌رود و می‌تواند بازگردانی شود. */
     fun softDeleteTransaction(tx: TransactionEntity, at: Long = System.currentTimeMillis()) {
-        viewModelScope.launch { dao.setTransactionDeletedAt(tx.id, at) }
+        viewModelScope.launch {
+            dao.setTransactionDeletedAt(tx.id, at)
+            WidgetUpdater.refreshAll(app)
+        }
     }
 
     /** بازگردانی تراکنش حذف‌شده (deletedAt = null). */
     fun restoreTransaction(tx: TransactionEntity) {
-        viewModelScope.launch { dao.setTransactionDeletedAt(tx.id, null) }
+        viewModelScope.launch {
+            dao.setTransactionDeletedAt(tx.id, null)
+            WidgetUpdater.refreshAll(app)
+        }
     }
 
     fun categorizeTransaction(tx: TransactionEntity, categoryId: Long) {
         viewModelScope.launch {
             dao.updateTransaction(tx.copy(categoryId = categoryId, needsCategorization = false))
             BudgetNotifier.check(app)
+            WidgetUpdater.refreshAll(app)
         }
     }
 
@@ -250,6 +261,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 dao.updateBlock(block)
                 block.id
             }
+            WidgetUpdater.refreshAll(app)
             withContext(Dispatchers.Main) { onDone(id) }
         }
     }
@@ -259,21 +271,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteBlock(block: SmsBlockEntity) {
-        viewModelScope.launch { dao.deleteBlock(block) }
+        viewModelScope.launch {
+            dao.deleteBlock(block)
+            WidgetUpdater.refreshAll(app)
+        }
     }
 
     /**
      * ثبت مانده‌ی دستی برای یک بلوک (به تومان).
-     * تا وقتی این مقدار پاک نشود، مانده‌ی نمایشی بلوک همان است و پیامک‌های جدیدتر
-     * آن را بازنویسی نمی‌کنند. با فرستادن null مانده به مانده‌ی خودکار پیامک برمی‌گردد.
+     * از نسخه‌ی 1.7.0 زمان ثبت هم در [SmsBlockEntity.manualBalanceSetAt] ذخیره می‌شود؛
+     * اگر پیامک دارای مانده‌ی معتبر جدیدتری برسد، مانده خودکار به حالت پیامکی برمی‌گردد.
+     * با فرستادن null مانده به مانده‌ی خودکار پیامک برمی‌گردد.
      */
     fun setManualBalance(block: SmsBlockEntity, balance: Long?) {
         viewModelScope.launch {
+            val now = System.currentTimeMillis()
             val updated = block.copy(
                 manualBalance = balance,
-                manualBalanceUpdatedAt = if (balance != null) System.currentTimeMillis() else null
+                manualBalanceUpdatedAt = if (balance != null) now else null,
+                manualBalanceSetAt = if (balance != null) now else null
             )
             dao.updateBlock(updated)
+            WidgetUpdater.refreshAll(app)
         }
     }
 
@@ -368,12 +387,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (installment.id == 0L) dao.insertInstallment(installment) else dao.updateInstallment(installment)
             ReminderScheduler.ensureScheduled(app)
+            WidgetUpdater.refreshAll(app)
             withContext(Dispatchers.Main) { onDone() }
         }
     }
 
     fun deleteInstallment(installment: InstallmentEntity) {
-        viewModelScope.launch { dao.deleteInstallment(installment) }
+        viewModelScope.launch {
+            dao.deleteInstallment(installment)
+            WidgetUpdater.refreshAll(app)
+        }
     }
 
     /** پرداخت قسط بعدی؛ در صورت انتخاب، هم‌زمان به‌عنوان هزینه ثبت می‌شود */
@@ -400,6 +423,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 BudgetNotifier.check(app)
             }
+            WidgetUpdater.refreshAll(app)
             withContext(Dispatchers.Main) { onDone() }
         }
     }
@@ -408,6 +432,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (installment.paidCount <= 0) return
         viewModelScope.launch {
             dao.updateInstallment(installment.copy(paidCount = installment.paidCount - 1))
+            WidgetUpdater.refreshAll(app)
         }
     }
 
@@ -445,6 +470,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             if (normalized.id == 0L) dao.insertDebt(normalized) else dao.updateDebt(normalized)
             ReminderScheduler.ensureScheduled(app)
+            WidgetUpdater.refreshAll(app)
             withContext(Dispatchers.Main) { onDone() }
         }
     }
@@ -454,15 +480,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (payment <= 0L) return
         viewModelScope.launch {
             dao.updateDebt(DebtAndCheckLogic.applyPayment(debt, payment))
+            WidgetUpdater.refreshAll(app)
         }
     }
 
     fun setDebtSettled(debt: DebtEntity, settled: Boolean) {
-        viewModelScope.launch { dao.updateDebt(DebtAndCheckLogic.setSettled(debt, settled)) }
+        viewModelScope.launch {
+            dao.updateDebt(DebtAndCheckLogic.setSettled(debt, settled))
+            WidgetUpdater.refreshAll(app)
+        }
     }
 
     fun deleteDebt(debt: DebtEntity) {
-        viewModelScope.launch { dao.deleteDebt(debt) }
+        viewModelScope.launch {
+            dao.deleteDebt(debt)
+            WidgetUpdater.refreshAll(app)
+        }
     }
 
     // ------------------------------------------------------------ چک‌ها
@@ -471,16 +504,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (check.id == 0L) dao.insertCheck(check) else dao.updateCheck(check)
             ReminderScheduler.ensureScheduled(app)
+            WidgetUpdater.refreshAll(app)
             withContext(Dispatchers.Main) { onDone() }
         }
     }
 
     fun setCheckStatus(check: CheckEntity, status: String) {
-        viewModelScope.launch { dao.updateCheck(check.copy(status = status)) }
+        viewModelScope.launch {
+            dao.updateCheck(check.copy(status = status))
+            WidgetUpdater.refreshAll(app)
+        }
     }
 
     fun deleteCheck(check: CheckEntity) {
-        viewModelScope.launch { dao.deleteCheck(check) }
+        viewModelScope.launch {
+            dao.deleteCheck(check)
+            WidgetUpdater.refreshAll(app)
+        }
     }
 
     // ------------------------------------------------------------ یادداشت‌های مالی
@@ -489,16 +529,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (note.id == 0L) dao.insertFinancialNote(note) else dao.updateFinancialNote(note)
             ReminderScheduler.ensureScheduled(app)
+            WidgetUpdater.refreshAll(app)
             withContext(Dispatchers.Main) { onDone() }
         }
     }
 
     fun toggleFinancialNote(note: FinancialNoteEntity) {
-        viewModelScope.launch { dao.updateFinancialNote(note.copy(isDone = !note.isDone)) }
+        viewModelScope.launch {
+            dao.updateFinancialNote(note.copy(isDone = !note.isDone))
+            WidgetUpdater.refreshAll(app)
+        }
     }
 
     fun deleteFinancialNote(note: FinancialNoteEntity) {
-        viewModelScope.launch { dao.deleteFinancialNote(note) }
+        viewModelScope.launch {
+            dao.deleteFinancialNote(note)
+            WidgetUpdater.refreshAll(app)
+        }
     }
 
     // ------------------------------------------------------------ قوانین حدس دسته‌بندی
@@ -549,12 +596,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (clean.code.isEmpty() || clean.quantity <= 0.0) return
         viewModelScope.launch {
             if (clean.id == 0L) dao.insertAsset(clean) else dao.updateAsset(clean)
+            WidgetUpdater.refreshAll(app)
             withContext(Dispatchers.Main) { onDone() }
         }
     }
 
     fun deleteAsset(asset: AssetEntity) {
-        viewModelScope.launch { dao.deleteAsset(asset) }
+        viewModelScope.launch {
+            dao.deleteAsset(asset)
+            WidgetUpdater.refreshAll(app)
+        }
     }
 
     /**
@@ -567,8 +618,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     val fetched = rateClient.fetchBlocking()
                     val existing = dao.getCachedRatesOnce()
-                    val merged = MarketRateParser.mergeRates(existing, fetched)
+                    // نرخ دستی از UI حذف شده؛ نرخ‌های تازه جای همه‌ی ردیف‌های قبلی (حتی دستی قدیمی) را می‌گیرند
+                    val merged = MarketRateParser.mergeRates(existing, fetched, keepManual = false)
                     dao.insertCachedRates(merged)
+                    WidgetUpdater.refreshAll(app)
                     Pair(true, null)
                 } catch (e: Exception) {
                     Pair(false, e.message ?: "no connection")
@@ -687,6 +740,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (rules.isNotEmpty()) dao.insertCategoryRules(rules)
         }
         ReminderScheduler.ensureScheduled(app)
+        WidgetUpdater.refreshAll(app)
         Unit
     }
 }

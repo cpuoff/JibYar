@@ -103,12 +103,14 @@ class ManualBalanceAndSmsFilterTest {
     }
 
     @Test
-    fun manualBalance_staysAuthoritative_whenNewerSmsArrives_andFlagsNewerSms() {
+    fun manualBalance_autoReturnsToNewerSmsBalance() {
+        // از نسخه‌ی 1.7.0: پیامک دارای مانده‌ی جدیدتر از زمان ثبت مانده‌ی دستی جایگزین آن می‌شود
         val txs = listOf(smsTx(1, balanceAfter = 7_200_000L, createdAt = 20_000L))
         val b = block(manualBalance = 5_000_000L, manualBalanceUpdatedAt = 10_000L)
         val state = BalanceLogic.resolve(b, txs)
 
-        assertEquals(5_000_000L, state.effective)
+        assertEquals(7_200_000L, state.effective)
+        assertFalse(state.isManual)
         assertTrue(state.hasNewerSmsThanManual)
         assertEquals(7_200_000L, state.auto)
     }

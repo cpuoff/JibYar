@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -57,10 +58,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jibyar.app.core.BalanceLogic
 import com.jibyar.app.core.BankLogo
 import com.jibyar.app.core.BankLogos
+import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
 import com.jibyar.app.data.SmsBlockEntity
 import com.jibyar.app.sms.CurrencyUnit
 import com.jibyar.app.sms.SmsInboxReader
+import com.jibyar.app.sms.SmsInboxSearch
 import com.jibyar.app.sms.SmsParser
 import com.jibyar.app.sms.SmsRegexGenerator
 import com.jibyar.app.sms.SmsToken
@@ -141,6 +144,7 @@ fun SmsBlockEditorScreen(
     var createdAt by remember { mutableStateOf(System.currentTimeMillis()) }
     var manualBalance by remember { mutableStateOf<Long?>(null) }
     var manualBalanceUpdatedAt by remember { mutableStateOf<Long?>(null) }
+    var manualBalanceSetAt by remember { mutableStateOf<Long?>(null) }
     var showBalanceDialog by remember { mutableStateOf(false) }
     var bankLogoKey by remember { mutableStateOf<String?>(null) }
     var showLogoPicker by remember { mutableStateOf(false) }
@@ -150,6 +154,9 @@ fun SmsBlockEditorScreen(
 
     var activeTab by remember { mutableStateOf(0) }
     var showSenderPicker by remember { mutableStateOf(false) }
+    var senderQuery by remember { mutableStateOf("") }
+    var showSamplePicker by remember { mutableStateOf(false) }
+    var sampleQuery by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -203,6 +210,7 @@ fun SmsBlockEditorScreen(
             bankLogoKey = existing.bankLogo
             manualBalance = existing.manualBalance
             manualBalanceUpdatedAt = existing.manualBalanceUpdatedAt
+            manualBalanceSetAt = existing.manualBalanceSetAt
             depositState.load(existing.depositSample, existing.depositRegex)
             withdrawalState.load(existing.withdrawalSample, existing.withdrawalRegex)
         } else if (blockId <= 0L && loadedKey != 0L) {
@@ -217,7 +225,8 @@ fun SmsBlockEditorScreen(
         id = if (blockId > 0L) blockId else 0L,
         name = balanceLookupName,
         manualBalance = manualBalance,
-        manualBalanceUpdatedAt = manualBalanceUpdatedAt
+        manualBalanceUpdatedAt = manualBalanceUpdatedAt,
+        manualBalanceSetAt = manualBalanceSetAt
     )
     val balanceState = BalanceLogic.resolve(balanceTempBlock, transactions)
     val resolvedBlockLogo = remember(bankLogoKey, name, senders) {
@@ -357,7 +366,7 @@ fun SmsBlockEditorScreen(
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = if (balanceState.isManual) {
-                                "تا وقتی این مقدار ثبت است، مانده‌ی نمایشی همین است." +
+                                "تا وقتی این مقدار ثبت است، مانده‌ی نمایشی همین است؛ اگر پیامکی با مانده‌ی جدیدتر برسد، خودکار جایگزین می‌شود." +
                                     if (balanceState.hasNewerSmsThanManual)
                                         " پیامک جدیدتر: ${Persian.moneyT(balanceState.auto ?: 0L)}" else ""
                             } else "از آخرین پیامک دارای مانده‌ی همین بلوک خوانده می‌شود؛ می‌توانی دستی تغییرش دهی.",
@@ -389,6 +398,7 @@ fun SmsBlockEditorScreen(
                             onClick = {
                                 manualBalance = null
                                 manualBalanceUpdatedAt = null
+                                manualBalanceSetAt = null
                                 if (blockId > 0L && existing != null) vm.clearManualBalance(existing)
                             },
                             modifier = Modifier.weight(1.3f),
@@ -502,7 +512,10 @@ fun SmsBlockEditorScreen(
         Spacer(Modifier.height(8.dp))
         PillButton(
             text = "انتخاب از پیامک‌های گوشی",
-            onClick = { showSenderPicker = true },
+            onClick = {
+                senderQuery = ""
+                showSenderPicker = true
+            },
             modifier = Modifier.fillMaxWidth(),
             background = JibColors.SurfaceHi,
             contentColor = JibColors.TextPrimary,
@@ -554,6 +567,22 @@ fun SmsBlockEditorScreen(
             minLines = 3,
             maxLines = 6,
             modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(8.dp))
+        PillButton(
+            text = "انتخاب نمونه از پیامک‌های گوشی",
+            onClick = {
+                sampleQuery = ""
+                showSamplePicker = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+            background = JibColors.SurfaceHi,
+            contentColor = JibColors.TextPrimary,
+            borderColor = JibColors.Ring,
+            height = 44.dp,
+            fontSize = 13,
+            bold = false
         )
 
         if (state.tokens.isNotEmpty()) {
@@ -618,6 +647,7 @@ fun SmsBlockEditorScreen(
                             createdAt = createdAt,
                             manualBalance = manualBalance,
                             manualBalanceUpdatedAt = manualBalanceUpdatedAt,
+                            manualBalanceSetAt = manualBalanceSetAt,
                             bankLogo = bankLogoKey
                         )
                         vm.saveBlock(entity) {
@@ -701,9 +731,12 @@ fun SmsBlockEditorScreen(
         Spacer(Modifier.height(28.dp))
     }
 
-    // ---------- انتخاب فرستنده از پیامک‌ها ----------
+    // ---------- انتخاب فرستنده از پیامک‌ها (با جستجوی زنده در شماره و متن) ----------
     if (showSenderPicker) {
         val inboxSenders = remember { SmsInboxReader.uniqueSenders(context) }
+        val filteredSenders = remember(inboxSenders, senderQuery) {
+            SmsInboxSearch.filterSenders(inboxSenders, senderQuery)
+        }
         Dialog(onDismissRequest = { showSenderPicker = false }) {
             Surface(
                 shape = RoundedCornerShape(22.dp),
@@ -724,9 +757,22 @@ fun SmsBlockEditorScreen(
                         fontSize = 11.sp
                     )
                     Spacer(Modifier.height(10.dp))
+                    JibTextField(
+                        value = senderQuery,
+                        onValueChange = { senderQuery = it },
+                        placeholder = "جستجو در شماره فرستنده یا متن پیامک…",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(10.dp))
                     if (inboxSenders.isEmpty()) {
                         Text(
                             "پیامکی پیدا نشد یا اجازه‌ی خواندن پیامک داده نشده است.",
+                            color = JibColors.Warning,
+                            fontSize = 12.sp
+                        )
+                    } else if (filteredSenders.isEmpty()) {
+                        Text(
+                            "فرستنده‌ای با «${senderQuery.trim()}» پیدا نشد.",
                             color = JibColors.Warning,
                             fontSize = 12.sp
                         )
@@ -734,11 +780,11 @@ fun SmsBlockEditorScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 380.dp)
+                                .heightIn(max = 340.dp)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            inboxSenders.forEach { info ->
+                            filteredSenders.forEach { info ->
                                 val selected = senders.any { it == info.address }
                                 Row(
                                     modifier = Modifier
@@ -798,6 +844,119 @@ fun SmsBlockEditorScreen(
         }
     }
 
+    // ---------- انتخاب نمونه پیامک از صندوق ورودی گوشی (با جستجوی زنده) ----------
+    if (showSamplePicker) {
+        val inboxMessages = remember { SmsInboxReader.readRecent(context, limit = 300, maxAgeDays = 365) }
+        val filteredMessages = remember(inboxMessages, sampleQuery) {
+            SmsInboxSearch.filterMessages(inboxMessages, sampleQuery)
+        }
+        Dialog(onDismissRequest = { showSamplePicker = false }) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = JibColors.SurfaceHi,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        "انتخاب نمونه از پیامک‌های گوشی",
+                        color = JibColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "روی هر پیامک بزن تا متنش در نمونه‌ی ${if (activeTab == 0) "واریز" else "برداشت"} قرار بگیرد.",
+                        color = JibColors.TextSecondary,
+                        fontSize = 11.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    JibTextField(
+                        value = sampleQuery,
+                        onValueChange = { sampleQuery = it },
+                        placeholder = "جستجو در فرستنده یا متن پیامک…",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    if (inboxMessages.isEmpty()) {
+                        Text(
+                            "پیامکی پیدا نشد یا اجازه‌ی خواندن پیامک داده نشده است.",
+                            color = JibColors.Warning,
+                            fontSize = 12.sp
+                        )
+                    } else if (filteredMessages.isEmpty()) {
+                        Text(
+                            "پیامکی با «${sampleQuery.trim()}» پیدا نشد.",
+                            color = JibColors.Warning,
+                            fontSize = 12.sp
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 340.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            filteredMessages.forEach { info ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(JibColors.Surface)
+                                        .border(1.dp, JibColors.Ring, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            state.updateSample(info.body)
+                                            if (senders.isEmpty() && info.address.isNotBlank()) addSender(info.address)
+                                            showSamplePicker = false
+                                        }
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                Persian.toFa(info.address),
+                                                color = JibColors.TextPrimary,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Text(
+                                                JalaliDate.fromMillis(info.dateMillis).formatLong(),
+                                                color = JibColors.TextSecondary,
+                                                fontSize = 10.sp
+                                            )
+                                        }
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            info.body.replace("\n", " "),
+                                            color = JibColors.TextSecondary,
+                                            fontSize = 10.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    PillButton(
+                        text = "بستن",
+                        onClick = { showSamplePicker = false },
+                        modifier = Modifier.fillMaxWidth(),
+                        background = JibColors.Surface,
+                        contentColor = JibColors.TextPrimary,
+                        borderColor = JibColors.Ring,
+                        height = 44.dp,
+                        fontSize = 13,
+                        bold = false
+                    )
+                }
+            }
+        }
+    }
+
     if (showLogoPicker) {
         BankLogoPickerDialog(
             selectedKey = bankLogoKey,
@@ -832,14 +991,17 @@ fun SmsBlockEditorScreen(
             balance = balanceState,
             onDismiss = { showBalanceDialog = false },
             onSaveManual = { value ->
+                val now = System.currentTimeMillis()
                 manualBalance = value
-                manualBalanceUpdatedAt = System.currentTimeMillis()
+                manualBalanceUpdatedAt = now
+                manualBalanceSetAt = now
                 if (blockId > 0L && existing != null) vm.setManualBalance(existing, value)
                 showBalanceDialog = false
             },
             onClearManual = {
                 manualBalance = null
                 manualBalanceUpdatedAt = null
+                manualBalanceSetAt = null
                 if (blockId > 0L && existing != null) vm.clearManualBalance(existing)
                 showBalanceDialog = false
             }

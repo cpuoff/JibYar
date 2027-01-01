@@ -100,6 +100,9 @@ data class SmsBlockEntity(
     // مانده‌ی دستی (به تومان)؛ null یعنی مانده از آخرین پیامک خوانده شود
     val manualBalance: Long? = null,
     val manualBalanceUpdatedAt: Long? = null,
+    // زمان ثبت مانده‌ی دستی (نسخه‌ی 1.7.0): اگر پیامک دارای مانده‌ی جدیدتر از این زمان برسد،
+    // مانده‌ی پیامک جایگزین می‌شود و مانده‌ی دستی خودکار برمی‌گردد به حالت پیامکی.
+    val manualBalanceSetAt: Long? = null,
     // انتخاب دستی لوگوی بانک/سرویس (نسخه‌ی 1.6.0)؛ null یعنی تشخیص خودکار از نام و فرستنده
     val bankLogo: String? = null
 )

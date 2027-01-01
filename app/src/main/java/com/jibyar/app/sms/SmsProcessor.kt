@@ -1,5 +1,6 @@
 package com.jibyar.app.sms
 
+import com.jibyar.app.core.BalanceLogic
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.data.JibYarDao
 import com.jibyar.app.data.SmsBlockEntity
@@ -168,6 +169,16 @@ object SmsProcessor {
                 balanceAfter = balance
             )
             val id = dao.insertTransaction(tx)
+            // برگشت خودکار مانده‌ی دستی: اگر همین پیامک مانده‌ی معتبری جدیدتر از زمان ثبت
+            // مانده‌ی دستی دارد، مانده‌ی دستی کنار می‌رود تا مانده‌ی پیامک ملاک باشد.
+            val clearedBlock = updatedBlockAfterSms(block, balance, timestampMillis)
+            if (clearedBlock !== block) {
+                try {
+                    dao.updateBlock(clearedBlock)
+                } catch (e: Exception) {
+                    // به‌روزرسانی بلوک نباید ثبت تراکنش را خراب کند؛ BalanceLogic.resolve هم همین قاعده را دارد
+                }
+            }
             return SmsProcessOutcome(
                 result = SmsProcessResult(
                     txId = id,
@@ -183,5 +194,26 @@ object SmsProcessor {
             )
         }
         return SmsProcessOutcome(null, senderMatched, regexMatched, false)
+    }
+
+    /**
+     * بلوک بعد از رسیدن یک پیامک: اگر پیامک مانده‌ی معتبر جدیدتری از زمان ثبت مانده‌ی دستی
+     * دارد، مانده‌ی دستی خودکار پاک می‌شود تا مانده به حالت پیامکی برگردد؛ وگرنه همان بلوک
+     * بدون تغییر برمی‌گردد (همان شیء، تا فراخوان بتواند تشخیص دهد تغییری لازم نیست).
+     */
+    fun updatedBlockAfterSms(
+        block: SmsBlockEntity,
+        smsBalance: Long?,
+        smsTimestampMillis: Long
+    ): SmsBlockEntity {
+        val manualAt = BalanceLogic.manualSetAt(block)
+        if (!BalanceLogic.shouldAutoReturnToSms(block.manualBalance, manualAt, smsBalance, smsTimestampMillis)) {
+            return block
+        }
+        return block.copy(
+            manualBalance = null,
+            manualBalanceUpdatedAt = null,
+            manualBalanceSetAt = null
+        )
     }
 }

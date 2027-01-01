@@ -178,12 +178,18 @@ class Version161Test {
                 totalPaths++
             }
         }
-        assertEquals(38, BankLogos.all.size)
-        assertTrue("expected many vector paths", totalPaths >= 38)
+        // 1.7.0: زیبال، زرین‌پال و آپ حذف شدند (۳۵ لوگو؛ ۳ تا PNG واقعی و بقیه وکتور)
+        assertEquals(35, BankLogos.all.size)
+        assertTrue("expected many vector paths", totalPaths >= 32)
         assertTrue("max pathData length was $maxPathLen", maxPathLen < 30000)
         // لوگوی واقعی ویپاد باید PNG باشد (جایگزین وکتور موقت 1.6.0)
         assertTrue(File(nodpi, "ic_bank_wepod.png").isFile)
         assertFalse(File(drawable, "ic_bank_wepod.xml").isFile)
+        // لوگوی واقعی ازکی‌وام و ترب‌پی هم PNG هستند (جایگزین وکتورهای موقت قبلی)
+        assertTrue(File(nodpi, "ic_bank_azkivam.png").isFile)
+        assertTrue(File(nodpi, "ic_bank_torobpay.png").isFile)
+        assertFalse(File(drawable, "ic_bank_azkivam.xml").isFile)
+        assertFalse(File(drawable, "ic_bank_torobpay.xml").isFile)
     }
 
     @Test

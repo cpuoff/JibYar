@@ -10,9 +10,20 @@ object AssetMath {
     /** آیا نرخ این آیتم معتبر و قابل استفاده است؟ */
     fun hasUsableRate(rate: CachedRateEntity?): Boolean = rate != null && rate.priceToman > 0L
 
-    /** قیمت هر واحد به تومان یا null اگر نرخی موجود نباشد. */
-    fun unitPrice(asset: AssetEntity, rates: Map<String, CachedRateEntity>): Long? =
-        rates[asset.code]?.takeIf { it.priceToman > 0L }?.priceToman
+    /**
+     * قیمت هر واحد به تومان یا null اگر نرخی موجود نباشد.
+     *
+     * کلید نرخ‌ها ممکن است با حروف بزرگ یا کوچک ذخیره شده باشد (مثلاً «Gold18» در برابر
+     * «GOLD18»)؛ نسخه‌ی 1.7.0 این تفاوت را نادیده می‌گیرد تا دارایی‌هایی مثل طلای ۱۸ عیار
+     * همیشه ارزش‌شان حساب شود.
+     */
+    fun unitPrice(asset: AssetEntity, rates: Map<String, CachedRateEntity>): Long? {
+        val rate = rates[asset.code]
+            ?: rates[asset.code.uppercase()]
+            ?: rates[asset.code.lowercase()]
+            ?: rates.entries.firstOrNull { it.key.equals(asset.code, ignoreCase = true) }?.value
+        return rate?.takeIf { it.priceToman > 0L }?.priceToman
+    }
 
     /** ارزش فعلی دارایی به تومان یا null اگر نرخی موجود نباشد. */
     fun valueToman(asset: AssetEntity, rates: Map<String, CachedRateEntity>): Long? {

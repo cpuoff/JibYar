@@ -9,6 +9,7 @@ import com.jibyar.app.core.Persian
 import com.jibyar.app.core.SmartCategoryMatcher
 import com.jibyar.app.data.AppDatabase
 import com.jibyar.app.work.BudgetNotifier
+import com.jibyar.app.widgets.WidgetUpdater
 import com.jibyar.app.work.Notifications
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +70,8 @@ class SmsReceiver : BroadcastReceiver() {
                     // بررسی هشدار بودجه بعد از ثبت تراکنش جدید
                     BudgetNotifier.check(appContext)
                 }
+                // ویجت‌های صفحه‌ی خانه پس از هر پیامک تازه به‌روز شوند
+                WidgetUpdater.refreshAll(appContext)
             } catch (e: Exception) {
                 Log.w("JibYar", "SMS processing failed", e)
             } finally {

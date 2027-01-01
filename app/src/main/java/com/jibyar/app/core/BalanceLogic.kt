@@ -8,12 +8,13 @@ import com.jibyar.app.data.isDeleted
 /**
  * وضعیت مانده‌ی یک بلوک بانکی.
  *
- * قاعده‌ی مانده‌ی دستی (نسخه‌ی 1.2.0):
+ * قاعده‌ی مانده‌ی دستی (نسخه‌ی 1.7.0):
  * - اگر کاربر برای بلوک «مانده‌ی دستی» ثبت کرده باشد، همان مقدار مصوب است و در همه‌جا
- *   (کارت بلوک، جمع مانده‌ها در خانه و صفحه‌ی بلوک‌ها) نمایش داده می‌شود.
- * - تا وقتی مانده‌ی دستی پاک نشود، پیامک‌های جدیدتر آن را بازنویسی نمی‌کنند؛ اما اگر
- *   پیامک جدیدتری با مانده آمده باشد، [hasNewerSmsThanManual] درست می‌شود تا در دیالوگ
- *   به کاربر نشان دهیم می‌تواند «برگشت به مانده خودکار پیامک» را بزند.
+ *   (کارت بلوک، جمع مانده‌ها در خانه و صفحه‌ی بلوک‌ها) نمایش داده می‌شود؛ مشروط بر اینکه
+ *   پیامکی با مانده‌ی معتبر و تاریخ واقعی جدیدتر از زمان ثبت مانده‌ی دستی
+ *   ([SmsBlockEntity.manualBalanceSetAt]) نیامده باشد.
+ * - اگر پیامک جدیدتری با مانده‌ی معتبر بیاید، مانده‌ی جدید پیامک جایگزین می‌شود و مانده‌ی
+ *   دستی خودکار برمی‌گردد روی حالت پیامکی ([hasNewerSmsThanManual] درست می‌شود).
  * - وقتی مانده‌ی دستی خالی (null) باشد، مانده از آخرین پیامک دارای مانده‌ی همان بلوک
  *   (بر اساس نام بلوک) خوانده می‌شود.
  */
@@ -51,19 +52,38 @@ object BalanceLogic {
             .maxByOrNull { it.createdAt }
     }
 
+    /**
+     * آیا پیامک دارای مانده‌ی معتبری جدیدتر از زمان ثبت مانده‌ی دستی آمده است؟
+     * در این صورت مانده‌ی دستی باید خودکار کنار برود و مانده‌ی پیامک ملاک شود.
+     */
+    fun shouldAutoReturnToSms(
+        manualBalance: Long?,
+        manualSetAt: Long?,
+        latestSmsBalance: Long?,
+        latestSmsAt: Long?
+    ): Boolean = manualBalance != null &&
+        manualSetAt != null &&
+        latestSmsBalance != null &&
+        latestSmsAt != null &&
+        latestSmsAt > manualSetAt
+
+    /** زمان ثبت مانده‌ی دستی؛ برای ردیف‌های قدیمی که فقط manualBalanceUpdatedAt دارند از آن استفاده می‌شود. */
+    fun manualSetAt(block: SmsBlockEntity): Long? = block.manualBalanceSetAt ?: block.manualBalanceUpdatedAt
+
     fun resolve(block: SmsBlockEntity, transactions: List<TransactionEntity>): BlockBalance {
         val latest = latestSmsTransaction(transactions, block.name)
         val auto = latest?.balanceAfter
         val autoAt = latest?.createdAt
-        val manualAt = block.manualBalanceUpdatedAt
+        val manualAt = manualSetAt(block)
+        val autoReturned = shouldAutoReturnToSms(block.manualBalance, manualAt, auto, autoAt)
+        val activeManual = if (autoReturned) null else block.manualBalance
         return BlockBalance(
-            effective = block.manualBalance ?: auto,
-            manual = block.manualBalance,
+            effective = activeManual ?: auto,
+            manual = activeManual,
             auto = auto,
-            manualUpdatedAt = manualAt,
+            manualUpdatedAt = if (activeManual != null) manualAt else null,
             latestSmsBalanceAt = autoAt,
-            hasNewerSmsThanManual = block.manualBalance != null &&
-                autoAt != null && manualAt != null && autoAt > manualAt
+            hasNewerSmsThanManual = autoReturned
         )
     }
 

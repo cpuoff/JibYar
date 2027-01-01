@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layoutDirection="rtl"
+    android:orientation="vertical"
+    android:background="@drawable/widget_bg_dark"
+    android:padding="14dp"
+    android:gravity="right">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layoutDirection="rtl"
+        android:gravity="right|center_vertical">
+    <TextView
+        android:id="@+id/tv_title"
+        android:layout_height="wrap_content"
+        android:text="تراز دخل و خرج"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:textColor="#F4EEF0"
+        android:gravity="right"
+        android:layout_width="0dp" android:layout_weight="1"/>
+        <TextView
+            android:id="@+id/tv_month"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="ماه جاری"
+            android:textSize="10sp"
+            android:textColor="#A99EA3" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layoutDirection="rtl"
+        android:layout_marginTop="6dp">
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layoutDirection="rtl">
+            <TextView
+                android:id="@+id/tv_income_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="درآمد ماه"
+                android:textSize="10sp"
+                android:textColor="#A99EA3" />
+            <TextView
+                android:id="@+id/tv_income"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 تومان"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:textColor="#6DC296" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layoutDirection="rtl">
+            <TextView
+                android:id="@+id/tv_expense_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="خرج ماه"
+                android:textSize="10sp"
+                android:textColor="#A99EA3" />
+            <TextView
+                android:id="@+id/tv_expense"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 تومان"
+                android:textSize="14sp"
+                android:textStyle="bold"
+                android:textColor="#E07A8E" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layoutDirection="rtl"
+        android:gravity="right|center_vertical"
+        android:layout_marginTop="8dp">
+        <TextView
+            android:id="@+id/tv_net_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="تراز خالص ماه"
+            android:textSize="10sp"
+            android:textColor="#A99EA3" />
+        <TextView
+            android:id="@+id/tv_net"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="0 تومان"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:textColor="#F4EEF0" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layoutDirection="rtl"
+        android:gravity="right|center_vertical"
+        android:layout_marginTop="4dp">
+        <TextView
+            android:id="@+id/tv_savings_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="نرخ پس‌انداز"
+            android:textSize="10sp"
+            android:textColor="#A99EA3" />
+        <TextView
+            android:id="@+id/tv_savings"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="—"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="#D9B26F" />
+    </LinearLayout>
+</LinearLayout>

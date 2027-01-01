@@ -37,7 +37,7 @@ class Converters {
         AssetEntity::class,
         CachedRateEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -205,6 +205,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * مهاجرت نسخه‌ی 8 به 9 (نسخه‌ی 1.7.0): حفظ کامل داده‌های کاربر!
+         * - sms_blocks: افزودن ستون nullable «manualBalanceSetAt» برای برگشت خودکار مانده‌ی دستی
+         *   به پیامک جدیدتر + پرکردن زمان ثبت مانده‌های دستی قدیمی.
+         * با PRAGMA table_info و بدون هیچ DROP/DELETE.
+         */
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Migration8_9.plan(tableColumns(db, "sms_blocks"), System.currentTimeMillis())
+                    .forEach { db.execSQL(it) }
+            }
+        }
+
         private fun tableColumns(db: SupportSQLiteDatabase, table: String): Set<String> {
             val columns = mutableSetOf<String>()
             try {
@@ -227,7 +240,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "jibyar.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     .build()
                     .also { INSTANCE = it }
             }

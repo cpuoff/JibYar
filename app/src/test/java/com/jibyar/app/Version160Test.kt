@@ -51,8 +51,7 @@ class Version160Test {
         assertEquals("snappay", BankLogos.detect("اسنپ‌پی")?.key)
         assertEquals("torobpay", BankLogos.detect("ترب‌پی")?.key)
         assertEquals("tara", BankLogos.detect("تارا ۳۶۰")?.key)
-        assertEquals("zarrinpal", BankLogos.detect("زرین‌پال")?.key)
-        assertEquals("zibal", BankLogos.detect("Zibal")?.key)
+        assertEquals("azkivam", BankLogos.detect("ازکی‌وام")?.key)
     }
 
     @Test
@@ -111,7 +110,7 @@ class Version160Test {
             "resalat", "refah", "maskan", "karafarin", "sina", "post", "iranzamin",
             "dey", "sarmayeh", "mehriran", "gardeshgari", "khavarmianeh",
             "toseetaavon", "toseesaderat", "sanatmadano", "bankino",
-            "digipay", "snappay", "torobpay", "tara", "azkivam", "zibal", "zarrinpal", "ap"
+            "digipay", "snappay", "torobpay", "tara", "azkivam"
         )
         required.forEach { k -> assertNotNull("missing $k", BankLogos.byKey(k)) }
         assertTrue(BankLogos.all.any { it.kind == BankLogoKind.NEO_BANK })
