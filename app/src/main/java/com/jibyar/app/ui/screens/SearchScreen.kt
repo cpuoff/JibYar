@@ -286,7 +286,7 @@ fun SearchScreen(
                     Column(Modifier.fillMaxWidth()) {
                         Text(
                             text = "${summary.count} تراکنش پیدا شد",
-                            color = JibColors.TextPrimary,
+                            color = JibColors.HeroText,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -334,7 +334,7 @@ private fun ResultStat(label: String, value: String, color: Color, modifier: Mod
             .background(Color.White.copy(alpha = 0.07f))
             .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
-        Text(label, color = JibColors.TextPrimary.copy(alpha = 0.72f), fontSize = 10.sp, maxLines = 1)
+        Text(label, color = JibColors.HeroText.copy(alpha = 0.72f), fontSize = 10.sp, maxLines = 1)
         Spacer(Modifier.height(3.dp))
         Text(value, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }

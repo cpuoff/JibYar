@@ -9,8 +9,11 @@ import com.jibyar.app.data.isDeleted
  * خروجی اکسل‌خوان (CSV مطابق RFC-4180) با UTF-8 BOM.
  *
  * BOM در ابتدای فایل باعث می‌شود Microsoft Excel و Google Sheets متن فارسی را
- * درست (UTF-8) باز کنند. ستون‌ها: تاریخ شمسی، ساعت، نوع، مبلغ، مانده حساب، دسته،
+ * درست (UTF-8) باز کنند. ستون‌ها: تاریخ شمسی، ساعت، نوع، عنوان، مبلغ، مانده حساب، دسته،
  * زیردسته، بلوک/سرشماره، یادداشت، وضعیت.
+ *
+ * نسخه‌ی 1.5.0: ستون «عنوان» اضافه شد؛ اگر تراکنش عنوان سفارشی (title) داشته باشد
+ * آن را نشان می‌دهد و در غیر این صورت خالی است. یادداشت و نام بانک دست‌نخورده می‌مانند.
  */
 object CsvExporter {
 
@@ -21,6 +24,7 @@ object CsvExporter {
         "تاریخ شمسی",
         "ساعت",
         "نوع",
+        "عنوان",
         "مبلغ",
         "مانده حساب",
         "دسته",
@@ -65,6 +69,7 @@ object CsvExporter {
             tx.dateJalali,
             Persian.timeOfDay(tx.createdAt),
             typeLabel(tx.type),
+            tx.title?.trim().orEmpty(),
             tx.amount.toString(),
             tx.balanceAfter?.toString() ?: "",
             mainCategory,

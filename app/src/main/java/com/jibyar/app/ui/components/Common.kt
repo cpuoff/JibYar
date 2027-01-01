@@ -60,12 +60,17 @@ import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
 import com.jibyar.app.data.CategoryEntity
 import com.jibyar.app.data.TxType
+import com.jibyar.app.data.customTitle
 import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.icons.PhosphorIcons
 import com.jibyar.app.ui.theme.JibColors
 import kotlin.math.abs
 
 private val CardShape = RoundedCornerShape(20.dp)
+
+/** رنگ آیکون داخل دایره‌ی رنگی؛ در دارک مود روشن‌تر و در لایت مود تیره‌تر می‌شود تا روی هر پس‌زمینه خوانا بماند */
+fun iconTintFor(tint: Color): Color =
+    if (JibColors.isLight) lerp(tint, Color(0xFF1D171B), 0.38f) else lerp(tint, Color.White, 0.22f)
 
 /** رنگ شاخص برای هر آیکون/دسته (برای نشان‌های رنگی و نمودارها) */
 fun tintForIcon(icon: String, salt: Long = 0L): Color {
@@ -462,7 +467,7 @@ fun CircleIcon(
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        val iconTint = if (selected) Color.White else lerp(tint, Color.White, 0.22f)
+        val iconTint = if (selected) Color.White else iconTintFor(tint)
         PhosphorIcon(icon = icon, size = iconSize.dp, tint = iconTint)
     }
 }
@@ -748,7 +753,7 @@ fun TransactionRow(
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = tx.note.ifBlank { category?.name ?: blockNameFallback(tx) },
+                text = tx.customTitle ?: tx.note.ifBlank { category?.name ?: blockNameFallback(tx) },
                 color = JibColors.TextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,

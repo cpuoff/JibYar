@@ -22,12 +22,14 @@ class CsvExporterTest {
         balanceAfter: Long? = null,
         blockName: String? = null,
         deletedAt: Long? = null,
+        title: String? = null,
         needsCategorization: Boolean = categoryId == null
     ) = TransactionEntity(
         id = id,
         type = type,
         amount = amount,
         note = note,
+        title = title,
         categoryId = categoryId,
         dateJalali = dateJalali,
         createdAt = 1_700_000_000_000L,
@@ -46,13 +48,13 @@ class CsvExporterTest {
     )
 
     @Test
-    fun header_hasAllTenPersianColumns() {
+    fun header_hasAllElevenPersianColumns() {
         val line = CsvExporter.headerLine()
         assertEquals(
-            "تاریخ شمسی,ساعت,نوع,مبلغ,مانده حساب,دسته,زیردسته,بلوک/سرشماره,یادداشت,وضعیت",
+            "تاریخ شمسی,ساعت,نوع,عنوان,مبلغ,مانده حساب,دسته,زیردسته,بلوک/سرشماره,یادداشت,وضعیت",
             line
         )
-        assertEquals(10, CsvExporter.HEADER.size)
+        assertEquals(11, CsvExporter.HEADER.size)
     }
 
     @Test
@@ -95,25 +97,43 @@ class CsvExporterTest {
         val csv = CsvExporter.export(listOf(t), categories)
         val row = csv.removePrefix("\uFEFF").split("\r\n")[1]
         val fields = splitCsvRow(row)
-        assertEquals(10, fields.size)
+        assertEquals(11, fields.size)
         assertEquals("1405-10-10", fields[0])
         assertEquals("برداشت", fields[2])
-        assertEquals("250000", fields[3])
-        assertEquals("3280000", fields[4])
+        assertEquals("", fields[3])
+        assertEquals("250000", fields[4])
+        assertEquals("3280000", fields[5])
         // زیردسته: ستون دسته نام والد، ستون زیردسته نام فرزند
-        assertEquals("خوراک", fields[5])
-        assertEquals("کافه", fields[6])
-        assertEquals("بانک ملت", fields[7])
-        assertEquals("لاته و چیزکیک، با دوستان", fields[8]) // حاوی ویرگول فارسی (،) نیازی به گیومه ندارد
-        assertEquals("فعال", fields[9])
+        assertEquals("خوراک", fields[6])
+        assertEquals("کافه", fields[7])
+        assertEquals("بانک ملت", fields[8])
+        assertEquals("لاته و چیزکیک، با دوستان", fields[9]) // حاوی ویرگول فارسی (،) نیازی به گیومه ندارد
+        assertEquals("فعال", fields[10])
+    }
+
+    @Test
+    fun export_customTitle_goesToTitleColumn_andKeepsNoteAndBankName() {
+        val t = tx(
+            id = 7,
+            amount = 88_000L,
+            note = "بانک ملت",
+            title = "  کافه نسیبه  ",
+            categoryId = 2,
+            blockName = "بانک ملت",
+            needsCategorization = false
+        )
+        val fields = splitCsvRow(CsvExporter.export(listOf(t), categories).removePrefix("\uFEFF").split("\r\n")[1])
+        assertEquals("کافه نسیبه", fields[3])
+        assertEquals("بانک ملت", fields[8])
+        assertEquals("بانک ملت", fields[9])
     }
 
     @Test
     fun export_topLevelCategory_hasEmptySubcategory() {
         val csv = CsvExporter.export(listOf(tx(1, categoryId = 3, needsCategorization = false)), categories)
         val fields = splitCsvRow(csv.removePrefix("\uFEFF").split("\r\n")[1])
-        assertEquals("خرید", fields[5])
-        assertEquals("", fields[6])
+        assertEquals("خرید", fields[6])
+        assertEquals("", fields[7])
     }
 
     @Test
@@ -127,14 +147,14 @@ class CsvExporterTest {
         val lines = activeCsv.removePrefix("\uFEFF").trimEnd().split("\r\n")
         // سرستون + 2 ردیف فعال (حذف‌شده کنار گذاشته می‌شود)
         assertEquals(3, lines.size)
-        assertEquals("دسته‌بندی‌نشده", splitCsvRow(lines[1])[9])
+        assertEquals("دسته‌بندی‌نشده", splitCsvRow(lines[1])[10])
         assertEquals("واریز", splitCsvRow(lines[2])[2])
-        assertEquals("فعال", splitCsvRow(lines[2])[9])
+        assertEquals("فعال", splitCsvRow(lines[2])[10])
 
         val withDeleted = CsvExporter.export(list, categories, includeDeleted = true)
         val allLines = withDeleted.removePrefix("\uFEFF").trimEnd().split("\r\n")
         assertEquals(4, allLines.size)
-        assertEquals("حذف‌شده", splitCsvRow(allLines[3])[9])
+        assertEquals("حذف‌شده", splitCsvRow(allLines[3])[10])
     }
 
     @Test
@@ -143,8 +163,8 @@ class CsvExporterTest {
         val csv = CsvExporter.export(listOf(tx(1, note = note, categoryId = 3, needsCategorization = false)), categories)
         val row = csv.removePrefix("\uFEFF").split("\r\n")[1]
         val fields = splitCsvRow(row)
-        assertEquals(10, fields.size)
-        assertEquals(note, fields[8])
+        assertEquals(11, fields.size)
+        assertEquals(note, fields[9])
     }
 
     @Test

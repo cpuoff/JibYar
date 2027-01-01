@@ -99,7 +99,7 @@ fun BudgetsScreen(vm: MainViewModel, onBack: () -> Unit) {
             Column(Modifier.fillMaxWidth()) {
                 Text(
                     "هزینه‌ی ${JalaliCalendar.monthName(today.month)} ${today.year}",
-                    color = JibColors.TextPrimary.copy(alpha = 0.85f),
+                    color = JibColors.HeroText.copy(alpha = 0.85f),
                     fontSize = 12.sp
                 )
                 Spacer(Modifier.height(4.dp))
@@ -107,7 +107,7 @@ fun BudgetsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     "$daysLeft روز تا پایان ماه • بودجه‌ها روی هزینه‌های فعال همین ماه حساب می‌شوند",
-                    color = JibColors.TextPrimary.copy(alpha = 0.62f),
+                    color = JibColors.HeroText.copy(alpha = 0.62f),
                     fontSize = 10.sp
                 )
             }

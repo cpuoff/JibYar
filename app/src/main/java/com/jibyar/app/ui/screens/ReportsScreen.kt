@@ -90,7 +90,8 @@ fun ReportsScreen(
             val qEn = Persian.toEn(q).lowercase()
             transactions.filter { tx ->
                 val catName = tx.categoryId?.let { categoryMap[it]?.name } ?: ""
-                tx.note.contains(q, ignoreCase = true) ||
+                tx.title?.contains(q, ignoreCase = true) == true ||
+                    tx.note.contains(q, ignoreCase = true) ||
                     catName.contains(q, ignoreCase = true) ||
                     Persian.toEn(tx.note).lowercase().contains(qEn) ||
                     tx.amount.toString().contains(qEn) ||

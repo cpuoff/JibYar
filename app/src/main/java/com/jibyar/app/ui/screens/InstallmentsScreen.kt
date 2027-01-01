@@ -1,7 +1,6 @@
 package com.jibyar.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +38,7 @@ import com.jibyar.app.core.JalaliCalendar
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
 import com.jibyar.app.data.InstallmentEntity
+import com.jibyar.app.data.InstallmentKind
 import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.ConfirmDialog
 import com.jibyar.app.ui.components.EmptyText
@@ -48,15 +48,29 @@ import com.jibyar.app.ui.components.JibDropDown
 import com.jibyar.app.ui.components.JibHeader
 import com.jibyar.app.ui.components.JibTextField
 import com.jibyar.app.ui.components.PillButton
-import com.jibyar.app.ui.components.SectionTitle
 import com.jibyar.app.ui.theme.JibColors
 
 private val remindDayOptions = listOf(0, 1, 2, 3, 5, 7)
 
+/**
+ * صفحه‌ی جداشده‌ی «قسط‌ها» یا «قبض‌ها» (نسخه‌ی 1.5.0).
+ * هر دو از همان جدول installments می‌خوانند و فقط بر اساس ستون [InstallmentKind] فیلتر می‌شوند؛
+ * بنابراین داده‌های قبلی بدون هیچ افت کاربر حفظ و در صفحه‌ی مربوطه نمایش داده می‌شوند.
+ */
 @Composable
-fun InstallmentsScreen(vm: MainViewModel, onBack: () -> Unit) {
-    val installments by vm.installments.collectAsStateWithLifecycle()
+fun InstallmentsScreen(
+    vm: MainViewModel,
+    onBack: () -> Unit,
+    kind: String = InstallmentKind.INSTALLMENT
+) {
+    val allInstallments by vm.installments.collectAsStateWithLifecycle()
     val today = remember { JalaliDate.today() }
+    val isBill = kind == InstallmentKind.BILL
+    val kindLabel = if (isBill) "قبض" else "قسط"
+
+    val installments = remember(allInstallments, kind) {
+        allInstallments.filter { InstallmentKind.normalized(it.kind) == kind }
+    }
 
     var editorOpen by remember { mutableStateOf(false) }
     var editorTarget by remember { mutableStateOf<InstallmentEntity?>(null) }
@@ -68,13 +82,18 @@ fun InstallmentsScreen(vm: MainViewModel, onBack: () -> Unit) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
-        JibHeader(title = "سررسیدها", showBack = true, onBack = onBack)
+        JibHeader(title = if (isBill) "قبض‌ها" else "قسط‌ها", showBack = true, onBack = onBack)
 
         Spacer(Modifier.height(8.dp))
 
         Text(
-            text = "قسط‌ها و قبض‌های دوره‌ای را اینجا نگه دار؛ JibYar چند روز قبل از سررسید با اعلان یادآوری می‌کند " +
-                "(بررسی روزانه ساعت 9 صبح).",
+            text = if (isBill) {
+                "قبض‌های خانه را اینجا نگه دار؛ JibYar چند روز قبل از سررسید با اعلان یادآوری می‌کند " +
+                    "(بررسی روزانه ساعت 9 صبح)."
+            } else {
+                "اقساط و وام‌هایت را اینجا نگه دار؛ JibYar چند روز قبل از هر قسط با اعلان یادآوری می‌کند " +
+                    "(بررسی روزانه ساعت 9 صبح)."
+            },
             color = JibColors.TextSecondary,
             fontSize = 12.sp,
             lineHeight = 20.sp
@@ -83,7 +102,7 @@ fun InstallmentsScreen(vm: MainViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(12.dp))
 
         PillButton(
-            text = "افزودن سررسید",
+            text = if (isBill) "افزودن قبض" else "افزودن قسط",
             onClick = {
                 editorTarget = null
                 editorOpen = true
@@ -96,13 +115,14 @@ fun InstallmentsScreen(vm: MainViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(16.dp))
 
         if (installments.isEmpty()) {
-            EmptyText("هنوز سررسیدی ثبت نشده.")
+            EmptyText(if (isBill) "هنوز قبضی ثبت نشده." else "هنوز قسطی ثبت نشده.")
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 installments.forEach { inst ->
                     InstallmentCard(
                         installment = inst,
                         today = today,
+                        isBill = isBill,
                         onPay = { payTarget = inst },
                         onUndo = { vm.undoInstallmentPayment(inst) },
                         onEdit = {
@@ -126,7 +146,8 @@ fun InstallmentsScreen(vm: MainViewModel, onBack: () -> Unit) {
             containerColor = JibColors.SurfaceHi,
             title = {
                 Text(
-                    "پرداخت قسط ${Persian.toFa((paying.paidCount + 1).toString())} از ${Persian.toFa(paying.totalCount.toString())}",
+                    if (isBill) "پرداخت قبض"
+                    else "پرداخت قسط ${Persian.toFa((paying.paidCount + 1).toString())} از ${Persian.toFa(paying.totalCount.toString())}",
                     color = JibColors.TextPrimary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
@@ -170,6 +191,8 @@ fun InstallmentsScreen(vm: MainViewModel, onBack: () -> Unit) {
     if (editorOpen) {
         InstallmentEditorDialog(
             existing = editorTarget,
+            kind = kind,
+            kindLabel = kindLabel,
             onDismiss = { editorOpen = false },
             onSave = { entity ->
                 vm.saveInstallment(entity) { editorOpen = false }
@@ -186,6 +209,7 @@ fun InstallmentsScreen(vm: MainViewModel, onBack: () -> Unit) {
 private fun InstallmentCard(
     installment: InstallmentEntity,
     today: JalaliDate,
+    isBill: Boolean,
     onPay: () -> Unit,
     onUndo: () -> Unit,
     onEdit: () -> Unit
@@ -212,10 +236,12 @@ private fun InstallmentCard(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = if (due != null) {
-                            "قسط ${Persian.toFa((installment.paidCount + 1).toString())} از ${Persian.toFa(installment.totalCount.toString())} • سررسید ${due.formatLong()}"
-                        } else {
-                            "همه‌ی ${Persian.toFa(installment.totalCount.toString())} قسط پرداخت شده"
+                        text = when {
+                            isBill && due != null -> "سررسید ${due.formatLong()}"
+                            isBill && finished -> "پرداخت شده"
+                            due != null ->
+                                "قسط ${Persian.toFa((installment.paidCount + 1).toString())} از ${Persian.toFa(installment.totalCount.toString())} • سررسید ${due.formatLong()}"
+                            else -> "همه‌ی ${Persian.toFa(installment.totalCount.toString())} قسط پرداخت شده"
                         },
                         color = JibColors.TextSecondary,
                         fontSize = 11.sp
@@ -246,7 +272,7 @@ private fun InstallmentCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 if (!finished) {
                     PillButton(
-                        text = "پرداخت شد",
+                        text = if (isBill) "پرداخت قبض" else "پرداخت شد",
                         onClick = onPay,
                         modifier = Modifier.weight(1f),
                         height = 40.dp,
@@ -255,7 +281,7 @@ private fun InstallmentCard(
                 }
                 if (installment.paidCount > 0) {
                     PillButton(
-                        text = "لغو پرداخت قبلی",
+                        text = if (isBill) "لغو پرداخت" else "لغو پرداخت قبلی",
                         onClick = onUndo,
                         modifier = Modifier.weight(1f),
                         background = JibColors.SurfaceHi,
@@ -274,10 +300,13 @@ private fun InstallmentCard(
 @Composable
 private fun InstallmentEditorDialog(
     existing: InstallmentEntity?,
+    kind: String,
+    kindLabel: String,
     onDismiss: () -> Unit,
     onSave: (InstallmentEntity) -> Unit,
     onDelete: (InstallmentEntity) -> Unit
 ) {
+    val isBill = kind == InstallmentKind.BILL
     var title by remember { mutableStateOf(existing?.title ?: "") }
     var amountDigits by remember { mutableStateOf(existing?.amount?.toString() ?: "") }
     var dueDate by remember {
@@ -304,7 +333,7 @@ private fun InstallmentEditorDialog(
                     .padding(16.dp)
             ) {
                 Text(
-                    if (existing == null) "سررسید جدید" else "ویرایش سررسید",
+                    if (existing == null) "$kindLabel جدید" else "ویرایش $kindLabel",
                     color = JibColors.TextPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
@@ -314,7 +343,7 @@ private fun InstallmentEditorDialog(
                 JibTextField(
                     value = title,
                     onValueChange = { title = it },
-                    placeholder = "عنوان، مثلاً قسط وام مسکن",
+                    placeholder = if (isBill) "عنوان، مثلاً قبض برق" else "عنوان، مثلاً قسط وام مسکن",
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
@@ -322,28 +351,34 @@ private fun InstallmentEditorDialog(
                 JibTextField(
                     value = if (amountDigits.isEmpty()) "" else Persian.money(amountDigits.toLongOrNull() ?: 0L),
                     onValueChange = { input -> amountDigits = Persian.toEn(input).filter { it.isDigit() }.take(12) },
-                    placeholder = "مبلغ هر قسط (تومان)",
+                    placeholder = if (isBill) "مبلغ قبض (تومان)" else "مبلغ هر قسط (تومان)",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(10.dp))
 
-                Text("تاریخ اولین سررسید", color = JibColors.TextSecondary, fontSize = 11.sp)
+                Text(
+                    if (isBill) "تاریخ سررسید قبض" else "تاریخ اولین سررسید",
+                    color = JibColors.TextSecondary,
+                    fontSize = 11.sp
+                )
                 Spacer(Modifier.height(4.dp))
                 JalaliDateRow(date = dueDate, onChange = { dueDate = it })
                 Spacer(Modifier.height(10.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        Text("تعداد قسط", color = JibColors.TextSecondary, fontSize = 11.sp)
-                        Spacer(Modifier.height(4.dp))
-                        JibTextField(
-                            value = totalText,
-                            onValueChange = { input -> totalText = Persian.toEn(input).filter { it.isDigit() }.take(3) },
-                            placeholder = "12",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    if (!isBill) {
+                        Column(Modifier.weight(1f)) {
+                            Text("تعداد قسط", color = JibColors.TextSecondary, fontSize = 11.sp)
+                            Spacer(Modifier.height(4.dp))
+                            JibTextField(
+                                value = totalText,
+                                onValueChange = { input -> totalText = Persian.toEn(input).filter { it.isDigit() }.take(3) },
+                                placeholder = "12",
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                     Column(Modifier.weight(1.3f)) {
                         Text("یادآوری قبل از سررسید", color = JibColors.TextSecondary, fontSize = 11.sp)
@@ -392,7 +427,7 @@ private fun InstallmentEditorDialog(
                     text = "ذخیره",
                     onClick = {
                         val amount = amountDigits.toLongOrNull() ?: 0L
-                        val total = totalText.toIntOrNull() ?: 1
+                        val total = if (isBill) 1 else (totalText.toIntOrNull() ?: 1)
                         when {
                             title.isBlank() -> message = "عنوان را وارد کن."
                             amount <= 0L -> message = "مبلغ را وارد کن."
@@ -409,7 +444,8 @@ private fun InstallmentEditorDialog(
                                         remindDaysBefore = remindDays,
                                         remindHour = remindHour,
                                         note = note.trim(),
-                                        createdAt = existing?.createdAt ?: System.currentTimeMillis()
+                                        createdAt = existing?.createdAt ?: System.currentTimeMillis(),
+                                        kind = if (isBill) InstallmentKind.BILL else InstallmentKind.INSTALLMENT
                                     )
                                 )
                             }
@@ -425,7 +461,7 @@ private fun InstallmentEditorDialog(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     if (existing != null) {
                         TextButton(onClick = { showDeleteConfirm = true }) {
-                            Text("حذف سررسید", color = JibColors.TextSecondary, fontSize = 12.sp)
+                            Text("حذف $kindLabel", color = JibColors.TextSecondary, fontSize = 12.sp)
                         }
                     } else {
                         Spacer(Modifier.height(1.dp))
@@ -440,7 +476,7 @@ private fun InstallmentEditorDialog(
 
     if (showDeleteConfirm && existing != null) {
         ConfirmDialog(
-            title = "حذف سررسید",
+            title = "حذف $kindLabel",
             text = "«${existing.title}» حذف شود؟",
             confirmText = "حذف",
             confirmColor = JibColors.Expense,

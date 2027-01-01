@@ -1,6 +1,7 @@
 package com.jibyar.app.data
 
 import android.content.Context
+import com.jibyar.app.ui.theme.ThemeMode
 import java.security.MessageDigest
 
 /** ذخیره‌ی تنظیمات سبک (قفل ۴ رقمی و کلیدهای آخرین یادآوری) در SharedPreferences */
@@ -41,10 +42,19 @@ class Prefs(context: Context) {
 
     private fun remindedKeys(): Set<String> = sp.getStringSet(KEY_REMINDED, emptySet())?.toSet() ?: emptySet()
 
+    /** حالت ظاهری ذخیره‌شده؛ پیش‌فرض دارک مود (پالت اصلی برنامه) */
+    fun themeMode(): ThemeMode =
+        if (sp.getString(KEY_THEME_MODE, null) == ThemeMode.LIGHT.name) ThemeMode.LIGHT else ThemeMode.DARK
+
+    fun setThemeMode(mode: ThemeMode) {
+        sp.edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
+
     companion object {
         private const val KEY_PIN_ENABLED = "pin_enabled"
         private const val KEY_PIN_HASH = "pin_hash"
         private const val KEY_REMINDED = "reminded_keys"
+        private const val KEY_THEME_MODE = "theme_mode"
 
         fun sha256(text: String): String {
             val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))

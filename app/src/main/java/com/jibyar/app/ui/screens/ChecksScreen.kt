@@ -64,11 +64,11 @@ import com.jibyar.app.ui.theme.JibColors
  * - تب یادداشت‌های مالی: کارهای مالی مثل اجاره، قبض، خرید مهم با تیک انجام‌شده
  */
 @Composable
-fun ChecksScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun ChecksScreen(vm: MainViewModel, onBack: () -> Unit, initialTab: Int = 0) {
     val checks by vm.checks.collectAsStateWithLifecycle()
     val notes by vm.financialNotes.collectAsStateWithLifecycle()
 
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember { mutableStateOf(initialTab.coerceIn(0, 1)) }
     var checkEditorOpen by remember { mutableStateOf(false) }
     var checkEditorTarget by remember { mutableStateOf<CheckEntity?>(null) }
     var deleteCheckTarget by remember { mutableStateOf<CheckEntity?>(null) }

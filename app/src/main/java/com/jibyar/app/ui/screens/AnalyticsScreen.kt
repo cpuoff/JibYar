@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.jibyar.app.ui.components.JibText as Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +34,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -40,6 +44,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -47,9 +54,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.jibyar.app.core.ChartTooltip
+import com.jibyar.app.core.ChartTooltipInfo
+import com.jibyar.app.core.ChartTooltipModel
 import com.jibyar.app.core.JalaliCalendar
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
@@ -67,6 +80,7 @@ import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
 import kotlin.math.atan2
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /** صفحه‌ی مستقل «نمودارها و آمار» (از «بیشتر») */
 @Composable
@@ -283,27 +297,12 @@ private fun MonthlyAnalytics(
                 DailyBarChart(
                     expense = dailyExpense.toList(),
                     income = dailyIncome.toList(),
+                    count = dailyCount.toList(),
+                    month = month,
+                    year = year,
                     selectedIndex = selectedDay,
                     onSelect = { selectedDay = it }
                 )
-                val day = selectedDay
-                if (day != null && day in 0 until days) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "روز ${day + 1} ${JalaliCalendar.monthName(month)}: " +
-                            "خرج ${Persian.moneyT(dailyExpense[day])} • واریز ${Persian.moneyT(dailyIncome[day])} • ${dailyCount[day]} تراکنش",
-                        color = JibColors.AccentSoft,
-                        fontSize = 11.sp,
-                        lineHeight = 18.sp
-                    )
-                } else {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "برای دیدن جزئیات هر روز، روی ستونش بزن.",
-                        color = JibColors.TextSecondary,
-                        fontSize = 10.sp
-                    )
-                }
             }
         }
     }
@@ -579,27 +578,10 @@ private fun YearlyAnalytics(
                 YearlyGroupedBarChart(
                     income = monthlyIncome.toList(),
                     expense = monthlyExpense.toList(),
+                    count = monthlyCount.toList(),
                     selectedIndex = selectedMonth,
                     onSelect = { selectedMonth = it }
                 )
-                val m = selectedMonth
-                if (m != null && m in 0 until 12) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "${JalaliCalendar.monthName(m + 1)}: درآمد ${Persian.moneyT(monthlyIncome[m])} • " +
-                            "خرج ${Persian.moneyT(monthlyExpense[m])} • ${monthlyCount[m]} تراکنش",
-                        color = JibColors.AccentSoft,
-                        fontSize = 11.sp,
-                        lineHeight = 18.sp
-                    )
-                } else {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "برای دیدن جزئیات هر ماه، روی ستون‌هایش بزن.",
-                        color = JibColors.TextSecondary,
-                        fontSize = 10.sp
-                    )
-                }
             }
         }
     }
@@ -730,11 +712,59 @@ private fun StatCard(card: StatCardData, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+private fun ChartTooltipBox(info: ChartTooltipInfo) {
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(JibColors.SurfaceHi)
+            .border(1.dp, JibColors.Accent.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = info.dateLabel,
+            color = JibColors.TextPrimary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = info.expenseLine,
+            color = JibColors.Expense,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = info.incomeLine,
+            color = JibColors.Income,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = info.countLine,
+            color = JibColors.TextSecondary,
+            fontSize = 10.sp,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
 @OptIn(ExperimentalTextApi::class)
 @Composable
 private fun DailyBarChart(
     expense: List<Long>,
     income: List<Long>,
+    count: List<Int>,
+    month: Int,
+    year: Int,
     selectedIndex: Int?,
     onSelect: (Int?) -> Unit,
     modifier: Modifier = Modifier
@@ -748,105 +778,168 @@ private fun DailyBarChart(
         progress.animateTo(1f, animationSpec = tween(700))
     }
     val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val labelBandPx = with(density) { 18.dp.toPx() }
+    var chartSize by remember { mutableStateOf(IntSize.Zero) }
+    var tipSize by remember { mutableStateOf(IntSize.Zero) }
 
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(170.dp)
-            .pointerInput(days) {
-                detectTapGestures { pos ->
-                    if (size.width <= 0) return@detectTapGestures
-                    val slot = (pos.x / size.width * days).toInt().coerceIn(0, days - 1)
-                    val dayIndex = days - 1 - slot
-                    onSelect(if (dayIndex == selectedIndex) null else dayIndex)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(170.dp)
+                .clipToBounds()
+                .onSizeChanged { chartSize = it }
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(days, expense, income, selectedIndex) {
+                        detectTapGestures { pos ->
+                            if (size.width <= 0 || size.height <= 0) return@detectTapGestures
+                            val labelBand = 18.dp.toPx()
+                            val bottom = size.height - labelBand
+                            // ضربه در حاشیه‌ی برچسب‌ها یا فضای خالی نمودار → بستن tooltip
+                            if (pos.y > bottom) {
+                                onSelect(null)
+                                return@detectTapGestures
+                            }
+                            val slotW = size.width / days.toFloat()
+                            val slotIndex = (pos.x / slotW).toInt().coerceIn(0, days - 1)
+                            val dayIndex = days - 1 - slotIndex
+                            val maxBar = maxOf(expense[dayIndex], income[dayIndex])
+                            val barHeight = bottom * (maxBar.toFloat() / maxValue)
+                            val hit = maxBar > 0L && pos.y >= bottom - barHeight - 6.dp.toPx()
+                            onSelect(if (hit) (if (dayIndex == selectedIndex) null else dayIndex) else null)
+                        }
+                    }
+            ) {
+                val labelBand = 18.dp.toPx()
+                val bottom = size.height - labelBand
+                val slot = size.width / days
+                val gap = if (days > 22) 1.dp.toPx() else 2.dp.toPx()
+                val barWidth = ((slot - gap * 3f) / 2f).coerceAtLeast(1.5f)
+
+                drawLine(
+                    color = JibColors.Hairline,
+                    start = Offset(0f, bottom),
+                    end = Offset(size.width, bottom),
+                    strokeWidth = 1.dp.toPx()
+                )
+
+                for (i in 0 until days) {
+                    val slotIndex = days - 1 - i
+                    val slotLeft = slotIndex * slot
+
+                    if (selectedIndex == i) {
+                        drawRoundRect(
+                            color = JibColors.Accent.copy(alpha = 0.12f),
+                            topLeft = Offset(slotLeft + 0.5.dp.toPx(), 0f),
+                            size = Size(slot - 1.dp.toPx(), bottom),
+                            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                        )
+                    }
+
+                    val exp = expense[i]
+                    val inc = income[i]
+                    // چیدمان راست‌به‌چپ: ستون واریز سمت راست و ستون خرج سمت چپ
+                    val incLeft = slotLeft + gap
+                    val expLeft = slotLeft + gap * 2f + barWidth
+
+                    val expHeight = if (exp == 0L) 1.5.dp.toPx()
+                    else (bottom * (exp.toFloat() / maxValue) * progress.value).coerceAtLeast(2.dp.toPx())
+                    val incHeight = if (inc == 0L) 1.5.dp.toPx()
+                    else (bottom * (inc.toFloat() / maxValue) * progress.value).coerceAtLeast(2.dp.toPx())
+
+                    val expColor = when {
+                        exp == 0L -> JibColors.SurfaceHi
+                        selectedIndex == i -> Color(0xFFFFA6B8)
+                        else -> JibColors.Expense
+                    }
+                    val incColor = when {
+                        inc == 0L -> JibColors.SurfaceHi
+                        selectedIndex == i -> Color(0xFF95E3B8)
+                        else -> JibColors.Income
+                    }
+
+                    drawRoundRect(
+                        color = incColor,
+                        topLeft = Offset(incLeft, bottom - incHeight),
+                        size = Size(barWidth, incHeight),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    )
+                    drawRoundRect(
+                        color = expColor,
+                        topLeft = Offset(expLeft, bottom - expHeight),
+                        size = Size(barWidth, expHeight),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    )
+                }
+
+                // برچسب روزها
+                val step = when {
+                    days > 28 -> 5
+                    days > 20 -> 4
+                    else -> 3
+                }
+                for (i in 0 until days) {
+                    val day = i + 1
+                    if (day == 1 || day == days || day % step == 0) {
+                        val slotIndex = days - 1 - i
+                        val layout = textMeasurer.measure(
+                            text = day.toString(),
+                            style = TextStyle(
+                                color = if (selectedIndex == i) JibColors.AccentSoft else JibColors.TextSecondary,
+                                fontSize = 9.sp,
+                                fontWeight = if (selectedIndex == i) FontWeight.Bold else FontWeight.Normal
+                            )
+                        )
+                        val cx = slotIndex * slot + slot / 2f
+                        drawText(
+                            textLayoutResult = layout,
+                            topLeft = Offset(cx - layout.size.width / 2f, bottom + 3.dp.toPx())
+                        )
+                    }
                 }
             }
-    ) {
-        val labelBand = 18.dp.toPx()
-        val bottom = size.height - labelBand
-        val slot = size.width / days
-        val gap = if (days > 22) 1.dp.toPx() else 2.dp.toPx()
-        val barWidth = ((slot - gap * 3f) / 2f).coerceAtLeast(1.5f)
 
-        drawLine(
-            color = JibColors.Hairline,
-            start = Offset(0f, bottom),
-            end = Offset(size.width, bottom),
-            strokeWidth = 1.dp.toPx()
-        )
-
-        for (i in 0 until days) {
-            val slotIndex = days - 1 - i
-            val slotLeft = slotIndex * slot
-
-            if (selectedIndex == i) {
-                drawRoundRect(
-                    color = JibColors.Accent.copy(alpha = 0.12f),
-                    topLeft = Offset(slotLeft + 0.5.dp.toPx(), 0f),
-                    size = Size(slot - 1.dp.toPx(), bottom),
-                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+            // ---------- باکس شناور بالای ستون انتخاب‌شده (یا کنار آن) ----------
+            val day = selectedIndex
+            if (day != null && day in 0 until days && chartSize.width > 0) {
+                val info = ChartTooltipModel.forDay(
+                    day = day + 1,
+                    monthName = JalaliCalendar.monthName(month),
+                    year = year,
+                    expense = expense[day],
+                    income = income[day],
+                    count = count.getOrElse(day) { 0 }
                 )
-            }
-
-            val exp = expense[i]
-            val inc = income[i]
-            // چیدمان راست‌به‌چپ: ستون واریز سمت راست و ستون خرج سمت چپ
-            val incLeft = slotLeft + gap
-            val expLeft = slotLeft + gap * 2f + barWidth
-
-            val expHeight = if (exp == 0L) 1.5.dp.toPx()
-            else (bottom * (exp.toFloat() / maxValue) * progress.value).coerceAtLeast(2.dp.toPx())
-            val incHeight = if (inc == 0L) 1.5.dp.toPx()
-            else (bottom * (inc.toFloat() / maxValue) * progress.value).coerceAtLeast(2.dp.toPx())
-
-            val expColor = when {
-                exp == 0L -> JibColors.SurfaceHi
-                selectedIndex == i -> Color(0xFFFFA6B8)
-                else -> JibColors.Expense
-            }
-            val incColor = when {
-                inc == 0L -> JibColors.SurfaceHi
-                selectedIndex == i -> Color(0xFF95E3B8)
-                else -> JibColors.Income
-            }
-
-            drawRoundRect(
-                color = incColor,
-                topLeft = Offset(incLeft, bottom - incHeight),
-                size = Size(barWidth, incHeight),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
-            )
-            drawRoundRect(
-                color = expColor,
-                topLeft = Offset(expLeft, bottom - expHeight),
-                size = Size(barWidth, expHeight),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
-            )
-        }
-
-        // برچسب روزها
-        val step = when {
-            days > 28 -> 5
-            days > 20 -> 4
-            else -> 3
-        }
-        for (i in 0 until days) {
-            val day = i + 1
-            if (day == 1 || day == days || day % step == 0) {
-                val slotIndex = days - 1 - i
-                val layout = textMeasurer.measure(
-                    text = day.toString(),
-                    style = TextStyle(
-                        color = if (selectedIndex == i) JibColors.AccentSoft else JibColors.TextSecondary,
-                        fontSize = 9.sp,
-                        fontWeight = if (selectedIndex == i) FontWeight.Bold else FontWeight.Normal
-                    )
+                val slotW = chartSize.width / days.toFloat()
+                val bottomPx = chartSize.height - labelBandPx
+                val slotIndex = days - 1 - day
+                val anchorCenterX = slotIndex * slotW + slotW / 2f
+                val maxBar = maxOf(expense[day], income[day])
+                val anchorTopY = bottomPx - bottomPx * (maxBar.toFloat() / maxValue)
+                val placement = ChartTooltip.place(
+                    containerWidth = chartSize.width.toFloat(),
+                    containerHeight = chartSize.height.toFloat(),
+                    anchorCenterX = anchorCenterX,
+                    anchorTopY = anchorTopY,
+                    tooltipWidth = tipSize.width.toFloat(),
+                    tooltipHeight = tipSize.height.toFloat(),
+                    margin = 4.dp.value * density.density,
+                    gap = 8.dp.value * density.density
                 )
-                val cx = slotIndex * slot + slot / 2f
-                drawText(
-                    textLayoutResult = layout,
-                    topLeft = Offset(cx - layout.size.width / 2f, bottom + 3.dp.toPx())
-                )
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(placement.x.roundToInt(), placement.y.roundToInt()) }
+                        .alpha(if (tipSize.width > 0) 1f else 0f)
+                        .onSizeChanged { tipSize = it }
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        ChartTooltipBox(info)
+                    }
+                }
             }
         }
     }
@@ -857,6 +950,7 @@ private fun DailyBarChart(
 private fun YearlyGroupedBarChart(
     income: List<Long>,
     expense: List<Long>,
+    count: List<Int>,
     selectedIndex: Int?,
     onSelect: (Int?) -> Unit,
     modifier: Modifier = Modifier
@@ -869,94 +963,159 @@ private fun YearlyGroupedBarChart(
         progress.animateTo(1f, animationSpec = tween(700))
     }
     val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val labelBandPx = with(density) { 18.dp.toPx() }
+    var chartSize by remember { mutableStateOf(IntSize.Zero) }
+    var tipSize by remember { mutableStateOf(IntSize.Zero) }
 
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(190.dp)
-            .pointerInput(Unit) {
-                detectTapGestures { pos ->
-                    if (size.width <= 0) return@detectTapGestures
-                    val slot = (pos.x / size.width * months).toInt().coerceIn(0, months - 1)
-                    val monthIndex = months - 1 - slot
-                    onSelect(if (monthIndex == selectedIndex) null else monthIndex)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(190.dp)
+                .clipToBounds()
+                .onSizeChanged { chartSize = it }
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(months, income, expense, selectedIndex) {
+                        detectTapGestures { pos ->
+                            if (size.width <= 0 || size.height <= 0) return@detectTapGestures
+                            val labelBand = 18.dp.toPx()
+                            val bottom = size.height - labelBand
+                            if (pos.y > bottom) {
+                                onSelect(null)
+                                return@detectTapGestures
+                            }
+                            val slotW = size.width / months.toFloat()
+                            val slotIndex = (pos.x / slotW).toInt().coerceIn(0, months - 1)
+                            val monthIndex = months - 1 - slotIndex
+                            val maxBar = maxOf(
+                                income.getOrElse(monthIndex) { 0L },
+                                expense.getOrElse(monthIndex) { 0L }
+                            )
+                            val barHeight = bottom * (maxBar.toFloat() / maxValue)
+                            val hit = maxBar > 0L && pos.y >= bottom - barHeight - 6.dp.toPx()
+                            onSelect(if (hit) (if (monthIndex == selectedIndex) null else monthIndex) else null)
+                        }
+                    }
+            ) {
+                val labelBand = 18.dp.toPx()
+                val bottom = size.height - labelBand
+                val slot = size.width / months
+                val gap = 1.5.dp.toPx()
+                val barWidth = ((slot - gap * 3f) / 2f).coerceAtLeast(1.5f)
+
+                drawLine(
+                    color = JibColors.Hairline,
+                    start = Offset(0f, bottom),
+                    end = Offset(size.width, bottom),
+                    strokeWidth = 1.dp.toPx()
+                )
+
+                for (i in 0 until months) {
+                    val slotIndex = months - 1 - i
+                    val slotLeft = slotIndex * slot
+
+                    if (selectedIndex == i) {
+                        drawRoundRect(
+                            color = JibColors.Accent.copy(alpha = 0.12f),
+                            topLeft = Offset(slotLeft + 0.5.dp.toPx(), 0f),
+                            size = Size(slot - 1.dp.toPx(), bottom),
+                            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+                        )
+                    }
+
+                    val inc = income.getOrElse(i) { 0L }
+                    val exp = expense.getOrElse(i) { 0L }
+
+                    val incLeft = slotLeft + gap
+                    val expLeft = slotLeft + gap * 2f + barWidth
+
+                    val incHeight = if (inc == 0L) 1.5.dp.toPx()
+                    else (bottom * (inc.toFloat() / maxValue) * progress.value).coerceAtLeast(2.dp.toPx())
+                    val expHeight = if (exp == 0L) 1.5.dp.toPx()
+                    else (bottom * (exp.toFloat() / maxValue) * progress.value).coerceAtLeast(2.dp.toPx())
+
+                    val incColor = when {
+                        inc == 0L -> JibColors.SurfaceHi
+                        selectedIndex == i -> Color(0xFF95E3B8)
+                        else -> JibColors.Income
+                    }
+                    val expColor = when {
+                        exp == 0L -> JibColors.SurfaceHi
+                        selectedIndex == i -> Color(0xFFFFA6B8)
+                        else -> JibColors.Expense
+                    }
+
+                    drawRoundRect(
+                        color = incColor,
+                        topLeft = Offset(incLeft, bottom - incHeight),
+                        size = Size(barWidth, incHeight),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    )
+                    drawRoundRect(
+                        color = expColor,
+                        topLeft = Offset(expLeft, bottom - expHeight),
+                        size = Size(barWidth, expHeight),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                    )
+
+                    val layout = textMeasurer.measure(
+                        text = (i + 1).toString(),
+                        style = TextStyle(
+                            color = if (selectedIndex == i) JibColors.AccentSoft else JibColors.TextSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = if (selectedIndex == i) FontWeight.Bold else FontWeight.Normal
+                        )
+                    )
+                    val cx = slotLeft + slot / 2f
+                    drawText(
+                        textLayoutResult = layout,
+                        topLeft = Offset(cx - layout.size.width / 2f, bottom + 3.dp.toPx())
+                    )
                 }
             }
-    ) {
-        val labelBand = 18.dp.toPx()
-        val bottom = size.height - labelBand
-        val slot = size.width / months
-        val gap = 1.5.dp.toPx()
-        val barWidth = ((slot - gap * 3f) / 2f).coerceAtLeast(1.5f)
 
-        drawLine(
-            color = JibColors.Hairline,
-            start = Offset(0f, bottom),
-            end = Offset(size.width, bottom),
-            strokeWidth = 1.dp.toPx()
-        )
-
-        for (i in 0 until months) {
-            val slotIndex = months - 1 - i
-            val slotLeft = slotIndex * slot
-
-            if (selectedIndex == i) {
-                drawRoundRect(
-                    color = JibColors.Accent.copy(alpha = 0.12f),
-                    topLeft = Offset(slotLeft + 0.5.dp.toPx(), 0f),
-                    size = Size(slot - 1.dp.toPx(), bottom),
-                    cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+            // ---------- باکس شناور بالای ماه انتخاب‌شده (یا کنار آن) ----------
+            val monthIdx = selectedIndex
+            if (monthIdx != null && monthIdx in 0 until months && chartSize.width > 0) {
+                val exp = expense.getOrElse(monthIdx) { 0L }
+                val inc = income.getOrElse(monthIdx) { 0L }
+                val info = ChartTooltipModel.forMonth(
+                    monthName = JalaliCalendar.monthName(monthIdx + 1),
+                    expense = exp,
+                    income = inc,
+                    count = count.getOrElse(monthIdx) { 0 }
                 )
-            }
-
-            val inc = income.getOrElse(i) { 0L }
-            val exp = expense.getOrElse(i) { 0L }
-
-            val incLeft = slotLeft + gap
-            val expLeft = slotLeft + gap * 2f + barWidth
-
-            val incHeight = if (inc == 0L) 1.5.dp.toPx()
-            else (bottom * (inc.toFloat() / maxValue) * progress.value).coerceAtLeast(2.dp.toPx())
-            val expHeight = if (exp == 0L) 1.5.dp.toPx()
-            else (bottom * (exp.toFloat() / maxValue) * progress.value).coerceAtLeast(2.dp.toPx())
-
-            val incColor = when {
-                inc == 0L -> JibColors.SurfaceHi
-                selectedIndex == i -> Color(0xFF95E3B8)
-                else -> JibColors.Income
-            }
-            val expColor = when {
-                exp == 0L -> JibColors.SurfaceHi
-                selectedIndex == i -> Color(0xFFFFA6B8)
-                else -> JibColors.Expense
-            }
-
-            drawRoundRect(
-                color = incColor,
-                topLeft = Offset(incLeft, bottom - incHeight),
-                size = Size(barWidth, incHeight),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
-            )
-            drawRoundRect(
-                color = expColor,
-                topLeft = Offset(expLeft, bottom - expHeight),
-                size = Size(barWidth, expHeight),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
-            )
-
-            val layout = textMeasurer.measure(
-                text = (i + 1).toString(),
-                style = TextStyle(
-                    color = if (selectedIndex == i) JibColors.AccentSoft else JibColors.TextSecondary,
-                    fontSize = 10.sp,
-                    fontWeight = if (selectedIndex == i) FontWeight.Bold else FontWeight.Normal
+                val slotW = chartSize.width / months.toFloat()
+                val bottomPx = chartSize.height - labelBandPx
+                val slotIndex = months - 1 - monthIdx
+                val anchorCenterX = slotIndex * slotW + slotW / 2f
+                val maxBar = maxOf(exp, inc)
+                val anchorTopY = bottomPx - bottomPx * (maxBar.toFloat() / maxValue)
+                val placement = ChartTooltip.place(
+                    containerWidth = chartSize.width.toFloat(),
+                    containerHeight = chartSize.height.toFloat(),
+                    anchorCenterX = anchorCenterX,
+                    anchorTopY = anchorTopY,
+                    tooltipWidth = tipSize.width.toFloat(),
+                    tooltipHeight = tipSize.height.toFloat(),
+                    margin = 4.dp.value * density.density,
+                    gap = 8.dp.value * density.density
                 )
-            )
-            val cx = slotLeft + slot / 2f
-            drawText(
-                textLayoutResult = layout,
-                topLeft = Offset(cx - layout.size.width / 2f, bottom + 3.dp.toPx())
-            )
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(placement.x.roundToInt(), placement.y.roundToInt()) }
+                        .alpha(if (tipSize.width > 0) 1f else 0f)
+                        .onSizeChanged { tipSize = it }
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        ChartTooltipBox(info)
+                    }
+                }
+            }
         }
     }
 }

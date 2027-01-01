@@ -43,6 +43,7 @@ import com.jibyar.app.core.Persian
 import com.jibyar.app.data.CategoryEntity
 import com.jibyar.app.data.TransactionEntity
 import com.jibyar.app.data.TxType
+import com.jibyar.app.data.customTitle
 import com.jibyar.app.ui.components.CategoryCircle
 import com.jibyar.app.ui.components.CircleIcon
 import com.jibyar.app.ui.components.ConfirmDialog
@@ -93,7 +94,7 @@ fun TransactionDetailSheet(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = tx.note.ifBlank { category?.name ?: tx.blockName ?: "بدون توضیح" },
+                        text = tx.customTitle ?: tx.note.ifBlank { category?.name ?: tx.blockName ?: "بدون توضیح" },
                         color = JibColors.TextPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold

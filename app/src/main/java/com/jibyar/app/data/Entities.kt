@@ -1,5 +1,6 @@
 package com.jibyar.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -31,6 +32,14 @@ object BudgetPeriod {
     const val MONTHLY = "MONTHLY"
 }
 
+/** نوع سررسید در جدول installments (نسخه‌ی 1.5.0): قسط یا قبض */
+object InstallmentKind {
+    const val INSTALLMENT = "installment" // قسط
+    const val BILL = "bill"               // قبض
+
+    fun normalized(kind: String?): String = if (kind == BILL) BILL else INSTALLMENT
+}
+
 @Entity(tableName = "transactions", indices = [Index(value = ["smsHash"])])
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -50,8 +59,15 @@ data class TransactionEntity(
     // در بخش «حذف‌شده» قابل بازگردانی است. در همه‌ی جمع‌ها/گزارش‌ها/نمودارها کنار گذاشته می‌شود.
     val deletedAt: Long? = null,
     // پیوست عکس رسید محلی (نسخه‌ی 1.4.0): مسیر نسبی داخل filesDir/receipts یا null
-    val receiptPath: String? = null
+    val receiptPath: String? = null,
+    // نام/عنوان سفارشی تراکنش (نسخه‌ی 1.5.0): اگر غیرخالی باشد، اولویت نمایش با همین عنوان است
+    // و متن اصلی پیامک و نام بانک دست‌نخورده باقی می‌مانند.
+    val title: String? = null
 )
+
+/** عنوان سفارشی تمیز یا null اگر خالی/فقط فاصله باشد */
+val TransactionEntity.customTitle: String?
+    get() = title?.trim()?.takeIf { it.isNotEmpty() }
 
 /** آیا این تراکنش نرم-حذف شده است؟ */
 val TransactionEntity.isDeleted: Boolean get() = deletedAt != null
@@ -95,7 +111,10 @@ data class InstallmentEntity(
     val remindDaysBefore: Int = 1,
     val remindHour: Int = 9,
     val note: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    // قسط یا قبض (نسخه‌ی 1.5.0)؛ ردیف‌های قدیمی در مهاجرت 5→6 دسته‌بندی می‌شوند
+    @ColumnInfo(defaultValue = "installment")
+    val kind: String = InstallmentKind.INSTALLMENT
 )
 
 /**

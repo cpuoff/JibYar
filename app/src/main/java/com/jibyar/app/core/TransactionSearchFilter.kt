@@ -146,6 +146,7 @@ object TransactionSearchFilter {
         queryDigits: String
     ): Boolean {
         val haystacks = listOfNotNull(
+            tx.title,
             tx.note,
             tx.rawSms,
             tx.blockName,

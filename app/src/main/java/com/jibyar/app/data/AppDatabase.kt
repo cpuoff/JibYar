@@ -35,7 +35,7 @@ class Converters {
         CategoryRuleEntity::class,
         ShortcutEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -137,6 +137,44 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * مهاجرت نسخه‌ی 5 به 6 (نسخه‌ی 1.5.0): حفظ کامل داده‌های کاربر!
+         * - transactions: افزودن title (عنوان سفارشی تراکنش)
+         * - installments: افزودن kind (قسط/bill) و دسته‌بندی خودکار ردیف‌های قدیمی
+         */
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val statements = Migration5_6.plan(
+                    transactionsColumns = tableColumns(db, "transactions"),
+                    installmentColumns = tableColumns(db, "installments")
+                )
+                statements.forEach { db.execSQL(it) }
+
+                // ردیف‌های قدیمی سررسید: قسط یا قبض؟ (بر اساس عنوان و تعداد)
+                val legacy = mutableListOf<Pair<Long, String>>()
+                try {
+                    db.query("SELECT id, title, totalCount FROM installments").use { cursor ->
+                        val idIdx = cursor.getColumnIndex("id")
+                        val titleIdx = cursor.getColumnIndex("title")
+                        val countIdx = cursor.getColumnIndex("totalCount")
+                        while (cursor.moveToNext()) {
+                            if (idIdx < 0) continue
+                            val id = cursor.getLong(idIdx)
+                            val title = if (titleIdx >= 0) cursor.getString(titleIdx) ?: "" else ""
+                            val count = if (countIdx >= 0) cursor.getInt(countIdx) else 1
+                            val kind = Migration5_6.classifyLegacy(title, count)
+                            if (kind != InstallmentKind.INSTALLMENT) legacy.add(id to kind)
+                        }
+                    }
+                } catch (e: Exception) {
+                    // جدول سررسیدها وجود ندارد؛ چیزی برای دسته‌بندی نیست
+                }
+                legacy.forEach { (id, kind) ->
+                    db.execSQL(Migration5_6.kindUpdateSql(id, kind))
+                }
+            }
+        }
+
         private fun tableColumns(db: SupportSQLiteDatabase, table: String): Set<String> {
             val columns = mutableSetOf<String>()
             try {
@@ -159,7 +197,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "jibyar.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }

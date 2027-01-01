@@ -786,13 +786,13 @@ fun SmsBlockEditorScreen(
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             Persian.toFa(info.address),
-                                            color = JibColors.TextPrimary,
+                                            color = if (selected) JibColors.HeroText else JibColors.TextPrimary,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             info.lastBody.replace("\n", " ").take(60),
-                                            color = JibColors.TextSecondary,
+                                            color = if (selected) JibColors.HeroTextDim else JibColors.TextSecondary,
                                             fontSize = 10.sp,
                                             maxLines = 1
                                         )

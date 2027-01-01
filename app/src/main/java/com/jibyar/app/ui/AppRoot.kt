@@ -59,6 +59,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.jibyar.app.R
+import com.jibyar.app.data.InstallmentKind
 import com.jibyar.app.data.Prefs
 import com.jibyar.app.data.ReceiptStore
 import com.jibyar.app.ui.screens.ChecksScreen
@@ -81,11 +82,14 @@ import com.jibyar.app.ui.screens.SmsBlockEditorScreen
 import com.jibyar.app.ui.screens.SmsBlocksScreen
 import com.jibyar.app.ui.screens.SmsTransactionsScreen
 import com.jibyar.app.ui.theme.JibColors
+import com.jibyar.app.ui.theme.ThemeMode
 
 @Composable
 fun AppRoot(
     initialTxId: Long = -1L,
-    onInitialTxHandled: () -> Unit = {}
+    onInitialTxHandled: () -> Unit = {},
+    themeMode: ThemeMode = ThemeMode.DARK,
+    onToggleTheme: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val vm: MainViewModel = viewModel()
@@ -180,14 +184,10 @@ fun AppRoot(
                     HomeScreen(
                         vm = vm,
                         onOpenTx = { detailTxId = it.id },
-                        onGoAdd = { categoryId ->
-                            navController.navigate("add?categoryId=${categoryId ?: -1L}") {
-                                launchSingleTop = true
-                            }
-                        },
-                        onGoSmsBlocks = { navController.navigate("sms_blocks") },
                         onGoSmsAll = { navController.navigate("sms_all") },
-                        onGoSearch = { navController.navigate("search") }
+                        onGoSearch = { navController.navigate("search") },
+                        onGoCharts = { navController.navigate("charts") },
+                        onGoReminder = { route -> navController.navigate(route) }
                     )
                 }
 
@@ -219,7 +219,11 @@ fun AppRoot(
                 }
 
                 composable("more") {
-                    MoreScreen(onNavigate = { route -> navController.navigate(route) })
+                    MoreScreen(
+                        onNavigate = { route -> navController.navigate(route) },
+                        isLight = themeMode == ThemeMode.LIGHT,
+                        onToggleTheme = onToggleTheme
+                    )
                 }
 
                 composable("charts") {
@@ -256,7 +260,19 @@ fun AppRoot(
                 }
 
                 composable("installments") {
-                    InstallmentsScreen(vm = vm, onBack = { navController.popBackStack() })
+                    InstallmentsScreen(
+                        vm = vm,
+                        onBack = { navController.popBackStack() },
+                        kind = InstallmentKind.INSTALLMENT
+                    )
+                }
+
+                composable("bills") {
+                    InstallmentsScreen(
+                        vm = vm,
+                        onBack = { navController.popBackStack() },
+                        kind = InstallmentKind.BILL
+                    )
                 }
 
                 composable("budgets") {
@@ -271,8 +287,12 @@ fun AppRoot(
                     DebtsScreen(vm = vm, onBack = { navController.popBackStack() })
                 }
 
-                composable("checks") {
-                    ChecksScreen(vm = vm, onBack = { navController.popBackStack() })
+                composable(
+                    route = "checks?tab={tab}",
+                    arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })
+                ) { entry ->
+                    val initialTab = entry.arguments?.getInt("tab") ?: 0
+                    ChecksScreen(vm = vm, onBack = { navController.popBackStack() }, initialTab = initialTab)
                 }
 
                 composable("search") {

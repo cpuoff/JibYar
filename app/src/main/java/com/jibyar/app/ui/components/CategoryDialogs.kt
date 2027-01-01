@@ -72,7 +72,7 @@ fun AddCategoryDialog(
                         PhosphorIcon(
                             icon = icon,
                             size = 24.dp,
-                            tint = lerp(tintForIcon(icon), Color.White, 0.22f)
+                            tint = iconTintFor(tintForIcon(icon))
                         )
                     }
                 }
@@ -134,7 +134,7 @@ fun CategoryIconGrid(
                         PhosphorIcon(
                             icon = key,
                             size = 22.dp,
-                            tint = if (active) Color.White else lerp(tint, Color.White, 0.22f)
+                            tint = if (active) Color.White else iconTintFor(tint)
                         )
                     }
                 }

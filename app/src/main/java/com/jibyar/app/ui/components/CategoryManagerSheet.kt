@@ -167,7 +167,7 @@ fun CategoryManagerSheet(
                     PhosphorIcon(
                         icon = newIcon,
                         size = 24.dp,
-                        tint = lerp(tintForIcon(newIcon), Color.White, 0.22f)
+                        tint = iconTintFor(tintForIcon(newIcon))
                     )
                 }
                 PillButton(

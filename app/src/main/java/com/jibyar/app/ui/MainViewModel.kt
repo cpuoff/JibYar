@@ -20,6 +20,7 @@ import com.jibyar.app.data.DebtEntity
 import com.jibyar.app.data.DebtStatus
 import com.jibyar.app.data.FinancialNoteEntity
 import com.jibyar.app.data.InstallmentEntity
+import com.jibyar.app.data.InstallmentKind
 import com.jibyar.app.data.SavingsGoalEntity
 import com.jibyar.app.data.ShortcutEntity
 import com.jibyar.app.data.SmsBlockEntity
@@ -577,7 +578,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (data.categories.isNotEmpty()) dao.insertCategories(data.categories)
             if (data.transactions.isNotEmpty()) dao.insertTransactions(data.transactions)
             if (data.blocks.isNotEmpty()) dao.insertBlocks(data.blocks)
-            if (data.installments.isNotEmpty()) dao.insertInstallments(data.installments)
+            if (data.installments.isNotEmpty()) {
+                // پشتیبان‌های قدیمی ستون kind را ندارند؛ همه‌ی آن‌ها قسط در نظر گرفته می‌شوند
+                dao.insertInstallments(data.installments.map { it.copy(kind = InstallmentKind.normalized(it.kind)) })
+            }
             if (data.budgets.isNotEmpty()) dao.insertMonthBudgets(data.budgets)
             if (data.goals.isNotEmpty()) dao.insertGoals(data.goals)
             if (data.debts.isNotEmpty()) dao.insertDebts(data.debts.map { normalizeDebt(it) })

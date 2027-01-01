@@ -1,5 +1,9 @@
 package com.jibyar.app.ui.screens
 
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,7 +19,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -37,10 +44,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jibyar.app.core.JalaliDate
 import com.jibyar.app.core.Persian
@@ -48,8 +59,10 @@ import com.jibyar.app.core.SmsRecognizedFilter
 import com.jibyar.app.core.SmsTxFilter
 import com.jibyar.app.core.SmartCategoryMatcher
 import com.jibyar.app.data.CategoryEntity
+import com.jibyar.app.data.ReceiptStore
 import com.jibyar.app.data.TransactionEntity
 import com.jibyar.app.data.TxType
+import com.jibyar.app.data.customTitle
 import com.jibyar.app.data.isDeleted
 import com.jibyar.app.ui.MainViewModel
 import com.jibyar.app.ui.components.BadgeChip
@@ -57,6 +70,7 @@ import com.jibyar.app.ui.components.CircleIcon
 import com.jibyar.app.ui.components.ConfirmDialog
 import com.jibyar.app.ui.components.EmptyText
 import com.jibyar.app.ui.components.JibCard
+import com.jibyar.app.ui.components.JibChip
 import com.jibyar.app.ui.components.JibHeader
 import com.jibyar.app.ui.components.JibText as Text
 import com.jibyar.app.ui.components.JibTextField
@@ -85,11 +99,14 @@ fun SmsTransactionsScreen(
     val categories by vm.categories.collectAsStateWithLifecycle()
     val rules by vm.categoryRules.collectAsStateWithLifecycle()
     val categoryMap = remember(categories) { categories.associateBy { it.id } }
+    val context = LocalContext.current
 
     var filter by remember { mutableStateOf(SmsTxFilter.ALL) }
     var selectedBlock by remember { mutableStateOf<String?>(null) }
     var expandedId by remember { mutableStateOf<Long?>(null) }
     var pickerTxId by remember { mutableStateOf<Long?>(null) }
+    var editTxId by remember { mutableStateOf<Long?>(null) }
+    var viewReceiptPath by remember { mutableStateOf<String?>(null) }
     var deleteTxId by remember { mutableStateOf<Long?>(null) }
     var permanentDeleteTxId by remember { mutableStateOf<Long?>(null) }
     var undoTx by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -216,7 +233,7 @@ fun SmsTransactionsScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = "تراکنش ${Persian.moneyT(undo.amount)} به «حذف‌شده» منتقل شد.",
-                            color = JibColors.TextPrimary,
+                            color = JibColors.HeroText,
                             fontSize = 12.sp,
                             modifier = Modifier.weight(1f)
                         )
@@ -270,6 +287,8 @@ fun SmsTransactionsScreen(
                     expanded = expandedId == tx.id,
                     onToggleExpand = { expandedId = if (expandedId == tx.id) null else tx.id },
                     onCategorize = { pickerTxId = tx.id },
+                    onEdit = { editTxId = tx.id },
+                    onViewReceipt = { viewReceiptPath = tx.receiptPath },
                     onSoftDelete = { deleteTxId = tx.id },
                     onRestore = {
                         vm.restoreTransaction(tx)
@@ -320,6 +339,31 @@ fun SmsTransactionsScreen(
             },
             onDismiss = { deleteTxId = null }
         )
+    }
+
+    // ---------- ویرایش کامل تراکنش پیامکی (عنوان، یادداشت، دسته، عکس رسید) ----------
+    val editTx = allTransactions.firstOrNull { it.id == editTxId }
+    if (editTx != null) {
+        SmsTxEditSheet(
+            tx = editTx,
+            categories = categories,
+            rules = rules,
+            onDismiss = { editTxId = null },
+            onSave = { updated ->
+                val oldReceipt = editTx.receiptPath
+                vm.updateTransaction(updated)
+                if (!oldReceipt.isNullOrBlank() && oldReceipt != updated.receiptPath) {
+                    ReceiptStore.delete(context, oldReceipt)
+                }
+                editTxId = null
+            }
+        )
+    }
+
+    // ---------- نمایش اندازه‌ی کامل عکس رسید ----------
+    val receiptToView = viewReceiptPath
+    if (!receiptToView.isNullOrBlank()) {
+        ReceiptPreviewDialog(path = receiptToView, onDismiss = { viewReceiptPath = null })
     }
 
     // ---------- تأیید حذف دائمی ----------
@@ -386,6 +430,8 @@ private fun SmsTxCard(
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onCategorize: () -> Unit,
+    onEdit: () -> Unit,
+    onViewReceipt: () -> Unit,
     onSoftDelete: () -> Unit,
     onRestore: () -> Unit,
     onPermanentDelete: () -> Unit
@@ -397,6 +443,10 @@ private fun SmsTxCard(
     val sign = if (isIncome) "+" else "−"
     val date = JalaliDate.fromMillis(tx.createdAt)
     val dateText = (date?.formatLong() ?: tx.dateJalali) + " • " + Persian.timeOfDay(tx.createdAt)
+    val context = LocalContext.current
+    val customTitle = tx.customTitle
+    val bankName = tx.blockName?.takeIf { it.isNotBlank() }
+    val shownNote = tx.note.trim().takeIf { it.isNotEmpty() && it != bankName && it != customTitle }
 
     JibCard(
         modifier = Modifier.fillMaxWidth(),
@@ -421,7 +471,7 @@ private fun SmsTxCard(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = tx.blockName?.takeIf { it.isNotBlank() } ?: "پیامک بانکی",
+                        text = customTitle ?: bankName ?: "پیامک بانکی",
                         color = if (deleted) JibColors.TextSecondary else JibColors.TextPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -430,7 +480,7 @@ private fun SmsTxCard(
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = dateText,
+                        text = if (customTitle != null && bankName != null) "$bankName • $dateText" else dateText,
                         color = JibColors.TextSecondary,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -495,6 +545,67 @@ private fun SmsTxCard(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+
+            if (shownNote != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(JibColors.SurfaceHi)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PhosphorIcon(icon = "note", size = 13.dp, tint = JibColors.AccentSoft)
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = shownNote,
+                        color = JibColors.TextPrimary,
+                        fontSize = 12.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            // ---------- عکس رسید پیوست‌شده (thumbnail کوچک + نمایش کامل) ----------
+            if (ReceiptStore.exists(context, tx.receiptPath)) {
+                Spacer(Modifier.height(8.dp))
+                val thumb = remember(tx.receiptPath) {
+                    try {
+                        BitmapFactory.decodeFile(ReceiptStore.fileFor(context, tx.receiptPath!!).absolutePath)?.asImageBitmap()
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(JibColors.SurfaceHi)
+                        .clickable(onClick = onViewReceipt)
+                        .padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (thumb != null) {
+                        Image(
+                            bitmap = thumb,
+                            contentDescription = "عکس رسید",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("عکس رسید", color = JibColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("برای دیدن اندازه‌ی کامل ضربه بزن", color = JibColors.TextSecondary, fontSize = 10.sp)
+                    }
+                    PhosphorIcon(icon = "image", size = 16.dp, tint = JibColors.AccentSoft)
                 }
             }
 
@@ -570,14 +681,25 @@ private fun SmsTxCard(
                     PillButton(
                         text = if (category == null) "دسته‌بندی" else "تغییر دسته",
                         onClick = onCategorize,
-                        modifier = Modifier.weight(1.6f),
+                        modifier = Modifier.weight(1.5f),
                         height = 40.dp,
                         fontSize = 12
                     )
                     PillButton(
+                        text = "ویرایش",
+                        onClick = onEdit,
+                        modifier = Modifier.weight(0.9f),
+                        background = JibColors.SurfaceHi,
+                        contentColor = JibColors.TextPrimary,
+                        borderColor = JibColors.Ring,
+                        height = 40.dp,
+                        fontSize = 12,
+                        bold = false
+                    )
+                    PillButton(
                         text = "حذف",
                         onClick = onSoftDelete,
-                        modifier = Modifier.weight(0.8f),
+                        modifier = Modifier.weight(0.75f),
                         background = JibColors.SurfaceHi,
                         contentColor = JibColors.Expense,
                         borderColor = JibColors.Expense.copy(alpha = 0.4f),
@@ -742,14 +864,14 @@ private fun CategoryPickerSheet(
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     text = if (parent != null) "↳ ${cat.name}" else cat.name,
-                                    color = JibColors.TextPrimary,
+                                    color = if (selected) JibColors.HeroText else JibColors.TextPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                                 )
                                 if (parent != null) {
                                     Text(
                                         text = "زیردسته‌ی ${parent.name}",
-                                        color = JibColors.TextSecondary,
+                                        color = if (selected) JibColors.HeroTextDim else JibColors.TextSecondary,
                                         fontSize = 9.sp
                                     )
                                 }
@@ -759,6 +881,297 @@ private fun CategoryPickerSheet(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * پنجره‌ی ویرایش کامل تراکنش پیامکی (نسخه‌ی 1.5.0):
+ * نام/عنوان سفارشی (title)، توضیح/یادداشت (note)، دسته‌بندی (با چیپ پیشنهاد هوشمند)
+ * و پیوست عکس رسید (GetContent + فشرده‌سازی در filesDir/receipts).
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun SmsTxEditSheet(
+    tx: TransactionEntity,
+    categories: List<CategoryEntity>,
+    rules: List<com.jibyar.app.data.CategoryRuleEntity>,
+    onDismiss: () -> Unit,
+    onSave: (TransactionEntity) -> Unit
+) {
+    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var title by remember(tx.id) { mutableStateOf(tx.title.orEmpty()) }
+    var note by remember(tx.id) { mutableStateOf(tx.note) }
+    var categoryId by remember(tx.id) { mutableStateOf(tx.categoryId) }
+    var receiptPath by remember(tx.id) { mutableStateOf(tx.receiptPath) }
+
+    val receiptLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val saved = ReceiptStore.saveFromUri(context, uri)
+            if (saved != null) {
+                val prev = receiptPath
+                if (prev != null && prev != tx.receiptPath) ReceiptStore.delete(context, prev)
+                receiptPath = saved
+            }
+        }
+    }
+
+    fun cancel() {
+        val prev = receiptPath
+        if (prev != null && prev != tx.receiptPath) ReceiptStore.delete(context, prev)
+        onDismiss()
+    }
+
+    val suggestion = remember(tx.id, title, note, tx.rawSms, tx.blockName, categoryId, rules, categories) {
+        if (categoryId == null) {
+            SmartCategoryMatcher.suggest(
+                SmartCategoryMatcher.matchText("$title $note", tx.rawSms, tx.blockName),
+                rules,
+                categories
+            )
+        } else null
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = { cancel() },
+        sheetState = sheetState,
+        containerColor = JibColors.Surface,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = JibColors.Ring) }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .heightIn(max = 620.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 26.dp)
+        ) {
+            Text(
+                text = "ویرایش تراکنش",
+                color = JibColors.TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = (tx.blockName?.takeIf { it.isNotBlank() } ?: "پیامک بانکی") + " • " +
+                    (if (tx.type == TxType.INCOME) "واریز " else "برداشت ") + Persian.moneyT(tx.amount),
+                color = JibColors.TextSecondary,
+                fontSize = 12.sp
+            )
+
+            Spacer(Modifier.height(14.dp))
+            Text("نام / عنوان تراکنش", color = JibColors.TextSecondary, fontSize = 11.sp)
+            Spacer(Modifier.height(5.dp))
+            JibTextField(
+                value = title,
+                onValueChange = { title = it.take(80) },
+                placeholder = "مثلاً کافه نسیبه یا قبض برق",
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(10.dp))
+            Text("توضیح / یادداشت", color = JibColors.TextSecondary, fontSize = 11.sp)
+            Spacer(Modifier.height(5.dp))
+            JibTextField(
+                value = note,
+                onValueChange = { note = it.take(300) },
+                placeholder = "یادداشت شخصی برای این تراکنش",
+                singleLine = false,
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(12.dp))
+            Text("دسته‌بندی", color = JibColors.TextSecondary, fontSize = 11.sp)
+            Spacer(Modifier.height(6.dp))
+            if (suggestion != null && suggestion.id != categoryId) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(JibColors.Accent.copy(alpha = 0.16f))
+                        .border(1.dp, JibColors.Accent.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                        .clickable { categoryId = suggestion.id }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PhosphorIcon(icon = "magic_wand", size = 17.dp, tint = JibColors.AccentSoft)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "پیشنهاد هوشمند: ${suggestion.name} — بزن تا انتخاب شود",
+                        color = JibColors.AccentSoft,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                JibChip(
+                    text = "بدون دسته",
+                    selected = categoryId == null,
+                    onClick = { categoryId = null }
+                )
+                categories.forEach { cat ->
+                    val parent = cat.parentId?.let { pid -> categories.firstOrNull { it.id == pid } }
+                    JibChip(
+                        text = if (parent != null) "↳ ${cat.name}" else cat.name,
+                        selected = categoryId == cat.id,
+                        icon = cat.icon,
+                        onClick = { categoryId = if (categoryId == cat.id) null else cat.id }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Text("عکس رسید (اختیاری)", color = JibColors.TextSecondary, fontSize = 11.sp)
+            Spacer(Modifier.height(6.dp))
+            val hasReceipt = receiptPath != null && ReceiptStore.exists(context, receiptPath)
+            if (hasReceipt) {
+                val bitmap = remember(receiptPath) {
+                    try {
+                        BitmapFactory.decodeFile(ReceiptStore.fileFor(context, receiptPath!!).absolutePath)?.asImageBitmap()
+                    } catch (e: Exception) {
+                        null
+                    }
+                }
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = "عکس رسید",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(150.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(1.dp, JibColors.Hairline, RoundedCornerShape(16.dp))
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    PillButton(
+                        text = "تغییر عکس",
+                        onClick = { receiptLauncher.launch("image/*") },
+                        modifier = Modifier.weight(1f),
+                        background = JibColors.SurfaceHi,
+                        contentColor = JibColors.TextPrimary,
+                        borderColor = JibColors.Ring,
+                        height = 44.dp,
+                        fontSize = 12,
+                        bold = false
+                    )
+                    PillButton(
+                        text = "حذف عکس",
+                        onClick = {
+                            val prev = receiptPath
+                            if (prev != null && prev != tx.receiptPath) ReceiptStore.delete(context, prev)
+                            receiptPath = null
+                        },
+                        modifier = Modifier.weight(1f),
+                        background = JibColors.SurfaceHi,
+                        contentColor = JibColors.Expense,
+                        borderColor = JibColors.Expense.copy(alpha = 0.4f),
+                        height = 44.dp,
+                        fontSize = 12,
+                        bold = false
+                    )
+                }
+            } else {
+                PillButton(
+                    text = "پیوست عکس رسید از گالری",
+                    onClick = { receiptLauncher.launch("image/*") },
+                    modifier = Modifier.fillMaxWidth(),
+                    background = JibColors.SurfaceHi,
+                    contentColor = JibColors.TextPrimary,
+                    borderColor = JibColors.Ring,
+                    height = 46.dp,
+                    fontSize = 13,
+                    bold = false
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "عکس فقط داخل حافظه‌ی خصوصی همین گوشی فشرده و نگه داشته می‌شود و جایی فرستاده نمی‌شود.",
+                    color = JibColors.TextSecondary,
+                    fontSize = 10.sp,
+                    lineHeight = 16.sp
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+            PillButton(
+                text = "ذخیره‌ی تغییرات",
+                onClick = {
+                    val newCat = categoryId
+                    val needs = when {
+                        newCat == tx.categoryId -> tx.needsCategorization
+                        newCat == null -> true
+                        else -> false
+                    }
+                    onSave(
+                        tx.copy(
+                            title = title.trim().takeIf { it.isNotEmpty() },
+                            note = note.trim(),
+                            categoryId = newCat,
+                            needsCategorization = needs,
+                            receiptPath = receiptPath
+                        )
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+                height = 50.dp,
+                fontSize = 15
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                TextButton(onClick = { cancel() }) {
+                    Text("انصراف", color = JibColors.TextSecondary, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReceiptPreviewDialog(path: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val bitmap = remember(path) {
+        try {
+            BitmapFactory.decodeFile(ReceiptStore.fileFor(context, path).absolutePath)?.asImageBitmap()
+        } catch (e: Exception) {
+            null
+        }
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(20.dp), color = JibColors.SurfaceHi) {
+            Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = "عکس رسید",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(420.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                    )
+                } else {
+                    Text("عکس رسید پیدا نشد.", color = JibColors.TextSecondary, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                }
+                Spacer(Modifier.height(6.dp))
+                TextButton(onClick = onDismiss) {
+                    Text("بستن", color = JibColors.AccentSoft, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

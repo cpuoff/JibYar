@@ -64,6 +64,7 @@ import com.jibyar.app.ui.components.PillButton
 import com.jibyar.app.ui.components.SectionTitle
 import com.jibyar.app.ui.components.SegmentedTypePicker
 import com.jibyar.app.ui.components.tintForIcon
+import com.jibyar.app.ui.components.iconTintFor
 import com.jibyar.app.ui.components.typeLabel
 import com.jibyar.app.ui.icons.PhosphorIcon
 import com.jibyar.app.ui.theme.JibColors
@@ -161,7 +162,8 @@ fun AddTransactionScreen(
             blockName = original?.blockName,
             balanceAfter = original?.balanceAfter,
             deletedAt = original?.deletedAt,
-            receiptPath = receiptPath
+            receiptPath = receiptPath,
+            title = original?.title
         )
         vm.saveTransaction(tx) {
             // اگر عکس رسید عوض/حذف شده، فایل قبلی پاک شود
@@ -459,7 +461,7 @@ fun AddTransactionScreen(
                 PhosphorIcon(
                     icon = newCatIcon,
                     size = 24.dp,
-                    tint = lerp(tintForIcon(newCatIcon), Color.White, 0.22f)
+                    tint = iconTintFor(tintForIcon(newCatIcon))
                 )
             }
             PillButton(

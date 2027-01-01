@@ -10,6 +10,7 @@ import com.jibyar.app.core.Persian
 import com.jibyar.app.data.AppDatabase
 import com.jibyar.app.data.CheckStatus
 import com.jibyar.app.data.DebtStatus
+import com.jibyar.app.data.InstallmentKind
 import com.jibyar.app.data.Prefs
 
 /**
@@ -40,14 +41,20 @@ object ReminderChecker {
             val key = "inst-${inst.id}-${inst.paidCount}-${today.iso()}"
             if (prefs.wasReminded(key)) continue
 
+            val isBill = InstallmentKind.normalized(inst.kind) == InstallmentKind.BILL
+            val kindWord = if (isBill) "قبض" else "قسط"
             val title = when {
-                daysLeft < 0 -> "قسط عقب‌افتاده: ${inst.title}"
-                daysLeft == 0 -> "امروز سررسید است: ${inst.title}"
-                else -> "${Persian.toFa(daysLeft.toString())} روز تا سررسید: ${inst.title}"
+                daysLeft < 0 -> "$kindWord عقب‌افتاده: ${inst.title}"
+                daysLeft == 0 -> "امروز سررسید $kindWord است: ${inst.title}"
+                else -> "${Persian.toFa(daysLeft.toString())} روز تا سررسید $kindWord: ${inst.title}"
             }
-            val text = "${Persian.moneyT(inst.amount)} • قسط ${
-                Persian.toFa((inst.paidCount + 1).toString())
-            } از ${Persian.toFa(inst.totalCount.toString())} • ${due.formatLong()}"
+            val text = if (isBill) {
+                "${Persian.moneyT(inst.amount)} • ${due.formatLong()}"
+            } else {
+                "${Persian.moneyT(inst.amount)} • قسط ${
+                    Persian.toFa((inst.paidCount + 1).toString())
+                } از ${Persian.toFa(inst.totalCount.toString())} • ${due.formatLong()}"
+            }
 
             Notifications.notifyReminder(
                 context = context,

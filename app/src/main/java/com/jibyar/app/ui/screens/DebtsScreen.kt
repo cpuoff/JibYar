@@ -92,7 +92,7 @@ fun DebtsScreen(vm: MainViewModel, onBack: () -> Unit) {
         // ---------- کارت خلاصه ----------
         HeroCard(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth()) {
-                Text("تراز خالص", color = JibColors.TextPrimary.copy(alpha = 0.8f), fontSize = 12.sp)
+                Text("تراز خالص", color = JibColors.HeroText.copy(alpha = 0.8f), fontSize = 12.sp)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = (if (summary.net >= 0) "+" else "−") + Persian.moneyT(kotlin.math.abs(summary.net)),
@@ -118,7 +118,7 @@ fun DebtsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "${summary.openCount} مورد باز • ${summary.settledCount} تسویه‌شده",
-                    color = JibColors.TextPrimary.copy(alpha = 0.65f),
+                    color = JibColors.HeroText.copy(alpha = 0.65f),
                     fontSize = 11.sp
                 )
             }
@@ -226,7 +226,7 @@ private fun SummaryBox(label: String, value: String, color: Color, modifier: Mod
             .background(Color.White.copy(alpha = 0.07f))
             .padding(horizontal = 10.dp, vertical = 9.dp)
     ) {
-        Text(label, color = JibColors.TextPrimary.copy(alpha = 0.75f), fontSize = 11.sp)
+        Text(label, color = JibColors.HeroText.copy(alpha = 0.75f), fontSize = 11.sp)
         Spacer(Modifier.height(3.dp))
         Text(value, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }

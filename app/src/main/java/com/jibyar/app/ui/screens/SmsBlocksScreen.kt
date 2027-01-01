@@ -190,7 +190,7 @@ fun SmsBlocksScreen(
                 Column {
                     Text(
                         "اجازه‌ی خواندن پیامک داده نشده است",
-                        color = JibColors.TextPrimary,
+                        color = JibColors.HeroText,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -198,7 +198,7 @@ fun SmsBlocksScreen(
                     Text(
                         "برای ثبت خودکار تراکنش‌ها از پیامک بانک‌ها و اسکن صندوق پیامک، این اجازه لازم است. " +
                             "پیامک‌ها فقط روی همین گوشی بررسی می‌شوند و جایی فرستاده نمی‌شوند.",
-                        color = JibColors.TextPrimary.copy(alpha = 0.75f),
+                        color = JibColors.HeroText.copy(alpha = 0.75f),
                         fontSize = 11.sp,
                         lineHeight = 18.sp
                     )
@@ -309,7 +309,7 @@ fun SmsBlocksScreen(
                     Column(Modifier.weight(1f)) {
                         Text(
                             "جمع مانده‌ی حساب‌ها",
-                            color = JibColors.TextPrimary,
+                            color = JibColors.HeroText,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -317,14 +317,14 @@ fun SmsBlocksScreen(
                         Text(
                             text = if (manualCount > 0) "$manualCount بلوک با مانده‌ی دستی (مصوب همان مقدار است)"
                             else "از آخرین پیامک دارای مانده‌ی هر بلوک",
-                            color = JibColors.TextPrimary.copy(alpha = 0.7f),
+                            color = JibColors.HeroText.copy(alpha = 0.7f),
                             fontSize = 11.sp
                         )
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = Persian.moneyT(totalBalance),
-                        color = JibColors.TextPrimary,
+                        color = JibColors.HeroText,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
